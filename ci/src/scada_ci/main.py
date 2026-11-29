@@ -9,6 +9,7 @@ SOURCE_FILTER = [
     "!.github/",
     "!.github/**",
     "!.gitignore",
+    "!.no-mistakes.yaml",
     "!.python-version",
     "!AGENTS.md",
     "!HANDOFF.md",
