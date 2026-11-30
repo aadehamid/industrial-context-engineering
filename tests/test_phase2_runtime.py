@@ -392,3 +392,55 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     ndeath_s2 = pub.death()
     assert ndeath_s2.bd_seq == 1
     assert ndeath_s2.seq is None
+
+    # 6. Cold-start offline buffering before first ONLINE: DBIRTH seeds from the LATEST
+    #    buffered sample (is_historical=False), persists into live metrics for NCMD rebirth,
+    #    and flushes all queued samples chronologically with is_historical=True.
+    cold_transport = RecordingMqttTransport()
+    cold_pub = SparkplugUnsPublisher(
+        enterprise="pearland-petroleum",
+        site="refinery_a",
+        edge_node_id="hcu-edge-cold",
+        host_id="ppc-primary-host",
+        transport=cold_transport,
+    )
+    cold_obs_1 = pipeline.conform(
+        RawSiteObservation(
+            site_id="refinery_a",
+            plc_tag="REFA.HCU.PI_4103.PV",
+            raw_value=100.0,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764462000000,
+        )
+    )
+    cold_obs_2 = pipeline.conform(
+        RawSiteObservation(
+            site_id="refinery_a",
+            plc_tag="REFA.HCU.PI_4103.PV",
+            raw_value=125.0,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764462060000,
+        )
+    )
+    assert cold_pub.publish_observation(cold_obs_1) is False
+    assert cold_pub.publish_observation(cold_obs_2) is False
+    assert cold_pub.buffered_count == 2
+
+    cold_pub.publish_host_state(online=True, timestamp_utc_ms=1764462100000)
+    assert [m.topic for m in cold_transport.messages] == [
+        "spBv1.0/STATE/ppc-primary-host",
+        "spBv1.0/pearland-petroleum:refinery_a/NBIRTH/hcu-edge-cold",
+        "spBv1.0/pearland-petroleum:refinery_a/DBIRTH/hcu-edge-cold/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-cold/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-cold/4B",
+    ]
+    cold_dbirth = SparkplugEdgeSessionContract.model_validate_json(
+        cold_transport.messages[2].payload
+    )
+    assert cold_dbirth.metrics[0].kind == "process"
+    assert cold_dbirth.metrics[0].is_historical is False
+    assert cold_dbirth.metrics[0].timestamp_utc_ms == 1764462060000
+    cold_rebirth = cold_pub.handle_rebirth_command(timestamp_utc_ms=1764462200000)
+    assert len(cold_rebirth) == 2
+    assert cold_rebirth[1].device_id == "4B"
+    assert cold_rebirth[1].metrics[0].timestamp_utc_ms == 1764462060000

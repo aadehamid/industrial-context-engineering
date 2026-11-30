@@ -150,20 +150,23 @@ class SparkplugUnsPublisher:
             queued = list(self._store_and_forward)
             self._store_and_forward.clear()
 
-            # Build per-device birth metric snapshots from live state first, adding any device
-            # metric seen only in the offline buffer (with is_historical=False for birth seeding).
-            birth_plan: dict[str, dict[str, ConformedObservation]] = {
-                dev_id: dict(metrics) for dev_id, metrics in self._live_device_metrics.items()
-            }
+            # Build per-device birth metric snapshots from existing live state first (never
+            # overwriting live values). For any metric seen only in the offline buffer, seed
+            # DBIRTH and _live_device_metrics from the latest buffered sample (is_historical=False)
+            # so N2/N3 birth-seeded current state and subsequent NCMD rebirths include every metric.
+            offline_only_latest: dict[tuple[str, str], ConformedObservation] = {}
             for obs in queued:
-                dev_map = birth_plan.setdefault(obs.equipment_id, {})
-                if obs.sparkplug_metric_path not in dev_map:
-                    dev_map[obs.sparkplug_metric_path] = obs.model_copy(
-                        update={"is_historical": False}
-                    )
+                existing_live = self._live_device_metrics.get(obs.equipment_id, {})
+                if obs.sparkplug_metric_path not in existing_live:
+                    offline_only_latest[(obs.equipment_id, obs.sparkplug_metric_path)] = obs
 
-            for dev_id, metrics_map in birth_plan.items():
-                self._emit_dbirth_for_device(dev_id, list(metrics_map.values()))
+            for (dev_id, metric_path), latest_obs in offline_only_latest.items():
+                seeded = latest_obs.model_copy(update={"is_historical": False})
+                self._live_device_metrics.setdefault(dev_id, {})[metric_path] = seeded
+
+            for dev_id, metrics_map in self._live_device_metrics.items():
+                if metrics_map:
+                    self._emit_dbirth_for_device(dev_id, list(metrics_map.values()))
 
             for obs in queued:
                 historical_obs = obs.model_copy(update={"is_historical": True})

@@ -194,7 +194,7 @@ them. This handoff does not maintain a second decision ledger.
 
 ---
 
-## 3. What's next — expand remaining mapping rows and unlock Sparkplug contract
+## 3. What's next — live MQTT broker integration against PPC world model
 
 ### Completed contract package (`ice-contracts-v1.1.0`) and Phase 2 runtime
 
