@@ -11,8 +11,8 @@
     {
       "name": "Sparkplug B and Retained ISA-95 UNS Publication Schema",
       "path": "config/mappings/sparkplug-uns-contract.schema.json",
-      "role": "Draft 2020-12 JSON Schema for Sparkplug B 3.0 edge sessions and retained ISA-95 UNS",
-      "sha256": "4bc129782d77a7f69b92c99b3154429138755c9c4263cb025071947befb997e2"
+      "role": "Draft 2020-12 JSON Schema for Sparkplug B 3.0 edge sessions, host STATE, and retained UNS",
+      "sha256": "99b17aaa7e0cce83e42bca97f76c40310a2c60025a9909baa96a628ddb816016"
     },
     {
       "name": "UNECE Rec 20 Units Dimension Table",

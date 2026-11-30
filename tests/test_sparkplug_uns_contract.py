@@ -14,8 +14,10 @@ from scada_harmonizer.datagen.sparkplug import (
     ICE_CONTRACT_RELEASE,
     IceContractManifest,
     RetainedUnsTopicContract,
+    SparkplugControlMetricContract,
     SparkplugDataType,
     SparkplugEdgeSessionContract,
+    SparkplugHostStateContract,
     SparkplugMessageType,
     SparkplugMetricContract,
     SparkplugUnsContract,
@@ -40,8 +42,17 @@ def _sample_metric(alias: int = 1, name: str = "R-101/Pressure") -> SparkplugMet
     )
 
 
-def test_sparkplug_uns_contract_formats_edge_and_enterprise_topics() -> None:
+def _rebirth_metric() -> SparkplugControlMetricContract:
+    return SparkplugControlMetricContract(timestamp_utc_ms=1764460800000)
+
+
+def test_sparkplug_uns_contract_formats_host_state_edge_and_enterprise_topics() -> None:
     contract = SparkplugUnsContract(
+        primary_host_state=SparkplugHostStateContract(
+            host_id="ice-primary-host",
+            online=True,
+            timestamp=1764460800000,
+        ),
         edge_session=SparkplugEdgeSessionContract(
             group_id="enterprise-a:site-1",
             edge_node_id="unit-100-edge",
@@ -49,7 +60,6 @@ def test_sparkplug_uns_contract_formats_edge_and_enterprise_topics() -> None:
             msg_type=SparkplugMessageType.DDATA,
             bd_seq=0,
             seq=1,
-            mqtt_retained=False,
             metrics=[_sample_metric()],
         ),
         enterprise_uns=RetainedUnsTopicContract(
@@ -63,52 +73,185 @@ def test_sparkplug_uns_contract_formats_edge_and_enterprise_topics() -> None:
         ),
     )
     assert contract.contract_release == ICE_CONTRACT_RELEASE
+    assert contract.primary_host_state.topic == "spBv1.0/STATE/ice-primary-host"
+    assert contract.primary_host_state.json_payload == {
+        "online": True,
+        "timestamp": 1764460800000,
+    }
     assert contract.edge_session.topic == "spBv1.0/enterprise-a:site-1/DDATA/unit-100-edge/R-101"
     expected_uns = "enterprise-a/site-1/area-1/unit-100/reactor/R-101/pressure"
     assert contract.enterprise_uns.topic == expected_uns
 
 
 def test_sparkplug_operational_messages_forbid_mqtt_retained_flag() -> None:
-    for msg_type in (
-        SparkplugMessageType.NBIRTH,
-        SparkplugMessageType.NDATA,
+    with pytest.raises(ValidationError):
+        SparkplugEdgeSessionContract.model_validate(
+            {
+                "group_id": "enterprise-a:site-1",
+                "edge_node_id": "unit-100-edge",
+                "device_id": "R-101",
+                "msg_type": SparkplugMessageType.DDATA,
+                "bd_seq": 0,
+                "seq": 1,
+                "mqtt_retained": True,
+                "metrics": [_sample_metric().model_dump()],
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        SparkplugHostStateContract.model_validate(
+            {
+                "host_id": "ice-primary-host",
+                "online": True,
+                "timestamp": 1764460800000,
+                "mqtt_retained": False,
+            }
+        )
+
+
+def test_sparkplug_device_id_required_on_device_messages_and_forbidden_on_node_messages() -> None:
+    for dev_msg in (
+        SparkplugMessageType.DBIRTH,
+        SparkplugMessageType.DDEATH,
         SparkplugMessageType.DDATA,
-        SparkplugMessageType.NDEATH,
+        SparkplugMessageType.DCMD,
     ):
         with pytest.raises(ValidationError):
             SparkplugEdgeSessionContract(
                 group_id="enterprise-a:site-1",
                 edge_node_id="unit-100-edge",
-                msg_type=msg_type,
+                device_id=None,
+                msg_type=dev_msg,
                 bd_seq=0,
-                seq=0,
-                mqtt_retained=True,
-                metrics=[_sample_metric()],
+                seq=1,
+                metrics=[] if dev_msg == SparkplugMessageType.DDEATH else [_sample_metric()],
+            )
+
+    for node_msg in (
+        SparkplugMessageType.NBIRTH,
+        SparkplugMessageType.NDEATH,
+        SparkplugMessageType.NDATA,
+        SparkplugMessageType.NCMD,
+    ):
+        with pytest.raises(ValidationError):
+            SparkplugEdgeSessionContract(
+                group_id="enterprise-a:site-1",
+                edge_node_id="unit-100-edge",
+                device_id="R-101",
+                msg_type=node_msg,
+                bd_seq=0,
+                seq=None if node_msg == SparkplugMessageType.NDEATH else 0,
+                metrics=(
+                    []
+                    if node_msg == SparkplugMessageType.NDEATH
+                    else [_rebirth_metric(), _sample_metric()]
+                ),
             )
 
 
-def test_sparkplug_state_message_requires_mqtt_retained_true() -> None:
+def test_sparkplug_nbirth_and_ndeath_tck_rules() -> None:
+    valid_nbirth = SparkplugEdgeSessionContract(
+        group_id="enterprise-a:site-1",
+        edge_node_id="unit-100-edge",
+        msg_type=SparkplugMessageType.NBIRTH,
+        bd_seq=0,
+        seq=0,
+        metrics=[_rebirth_metric(), _sample_metric()],
+    )
+    assert valid_nbirth.topic == "spBv1.0/enterprise-a:site-1/NBIRTH/unit-100-edge"
+
+    # NBIRTH must set seq=0 and include Node Control/Rebirth.
     with pytest.raises(ValidationError):
         SparkplugEdgeSessionContract(
             group_id="enterprise-a:site-1",
-            edge_node_id="primary-host",
-            msg_type=SparkplugMessageType.STATE,
+            edge_node_id="unit-100-edge",
+            msg_type=SparkplugMessageType.NBIRTH,
+            bd_seq=0,
+            seq=1,
+            metrics=[_rebirth_metric(), _sample_metric()],
+        )
+    with pytest.raises(ValidationError):
+        SparkplugEdgeSessionContract(
+            group_id="enterprise-a:site-1",
+            edge_node_id="unit-100-edge",
+            msg_type=SparkplugMessageType.NBIRTH,
             bd_seq=0,
             seq=0,
-            mqtt_retained=False,
             metrics=[_sample_metric()],
         )
 
-    valid_state = SparkplugEdgeSessionContract(
+    # NDEATH must omit seq and carry only bdSeq (empty metrics list).
+    valid_ndeath = SparkplugEdgeSessionContract(
         group_id="enterprise-a:site-1",
-        edge_node_id="primary-host",
-        msg_type=SparkplugMessageType.STATE,
+        edge_node_id="unit-100-edge",
+        msg_type=SparkplugMessageType.NDEATH,
         bd_seq=0,
-        seq=0,
-        mqtt_retained=True,
-        metrics=[_sample_metric()],
+        seq=None,
+        metrics=[],
     )
-    assert valid_state.topic == "spBv1.0/enterprise-a:site-1/STATE/primary-host"
+    assert valid_ndeath.topic == "spBv1.0/enterprise-a:site-1/NDEATH/unit-100-edge"
+
+    with pytest.raises(ValidationError):
+        SparkplugEdgeSessionContract(
+            group_id="enterprise-a:site-1",
+            edge_node_id="unit-100-edge",
+            msg_type=SparkplugMessageType.NDEATH,
+            bd_seq=0,
+            seq=0,
+            metrics=[],
+        )
+    with pytest.raises(ValidationError):
+        SparkplugEdgeSessionContract(
+            group_id="enterprise-a:site-1",
+            edge_node_id="unit-100-edge",
+            msg_type=SparkplugMessageType.NDEATH,
+            bd_seq=0,
+            seq=None,
+            metrics=[_sample_metric()],
+        )
+
+
+def test_sparkplug_and_uns_topic_segments_reject_mqtt_wildcards_and_slashes() -> None:
+    for bad in ("bad/id", "bad+id", "bad#id"):
+        with pytest.raises(ValidationError):
+            SparkplugHostStateContract(host_id=bad, online=True, timestamp=1764460800000)
+        with pytest.raises(ValidationError):
+            SparkplugEdgeSessionContract(
+                group_id="enterprise-a:site-1",
+                edge_node_id=bad,
+                msg_type=SparkplugMessageType.NDEATH,
+                bd_seq=0,
+            )
+        with pytest.raises(ValidationError):
+            SparkplugEdgeSessionContract(
+                group_id="enterprise-a:site-1",
+                edge_node_id="unit-100-edge",
+                device_id=bad,
+                msg_type=SparkplugMessageType.DDATA,
+                bd_seq=0,
+                seq=1,
+                metrics=[_sample_metric()],
+            )
+        with pytest.raises(ValidationError):
+            RetainedUnsTopicContract(
+                enterprise="enterprise-a",
+                site="site-1",
+                area="area-1",
+                production_unit="unit-100",
+                equipment_class="reactor",
+                equipment_id=bad,
+                metric="pressure",
+            )
+        with pytest.raises(ValidationError):
+            RetainedUnsTopicContract(
+                enterprise="enterprise-a",
+                site="site-1",
+                area="area-1",
+                production_unit="unit-100",
+                equipment_class="reactor",
+                equipment_id="R-101",
+                metric=bad,
+            )
 
 
 def test_sparkplug_edge_session_rejects_duplicate_metric_aliases_and_bad_seq() -> None:
@@ -119,8 +262,11 @@ def test_sparkplug_edge_session_rejects_duplicate_metric_aliases_and_bad_seq() -
             msg_type=SparkplugMessageType.NBIRTH,
             bd_seq=0,
             seq=0,
-            mqtt_retained=False,
-            metrics=[_sample_metric(alias=7, name="m1"), _sample_metric(alias=7, name="m2")],
+            metrics=[
+                _rebirth_metric(),
+                _sample_metric(alias=7, name="m1"),
+                _sample_metric(alias=7, name="m2"),
+            ],
         )
 
     with pytest.raises(ValidationError):
@@ -130,7 +276,6 @@ def test_sparkplug_edge_session_rejects_duplicate_metric_aliases_and_bad_seq() -
             msg_type=SparkplugMessageType.NDATA,
             bd_seq=0,
             seq=256,
-            mqtt_retained=False,
             metrics=[_sample_metric()],
         )
 

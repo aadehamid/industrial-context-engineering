@@ -1,8 +1,9 @@
 """Pydantic v2 contracts for Sparkplug B 3.0 edge sessions and retained ISA-95 UNS topics.
 
 Defines the reusable declarative publication contracts from charter §14.1 (N1-N7)
-and §14.2 (N9-N10) without coupling to a runtime MQTT broker or Sparkplug client
-library. Downstream consumers pin these schemas via `config/mappings/ice-contract-manifest.json`.
+and §14.2 (N9-N10) in compliance with Sparkplug 3.0.0 (ISO/IEC 20237:2023) without
+coupling to a runtime MQTT broker or Sparkplug client library. Downstream consumers
+pin these schemas via `config/mappings/ice-contract-manifest.json`.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import hashlib
 import json
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -20,6 +21,9 @@ from scada_harmonizer.datagen.plc_mapping.models import UneceUnitCode, mapping_j
 from scada_harmonizer.datagen.records import Quality
 
 ICE_CONTRACT_RELEASE = "ice-contracts-v1.0.0"
+
+# Sparkplug 3.0.0 & MQTT topic segment identifiers forbid '/', '+', '#', and whitespace.
+TOPIC_SEGMENT_PATTERN = r"^[^/+#\s]+$"
 
 PINNED_CONTRACT_ARTIFACTS: tuple[tuple[str, str, str], ...] = (
     (
@@ -30,7 +34,7 @@ PINNED_CONTRACT_ARTIFACTS: tuple[tuple[str, str, str], ...] = (
     (
         "Sparkplug B and Retained ISA-95 UNS Publication Schema",
         "config/mappings/sparkplug-uns-contract.schema.json",
-        "Draft 2020-12 JSON Schema for Sparkplug B 3.0 edge sessions and retained ISA-95 UNS",
+        "Draft 2020-12 JSON Schema for Sparkplug B 3.0 edge sessions, host STATE, and retained UNS",
     ),
     (
         "UNECE Rec 20 Units Dimension Table",
@@ -41,7 +45,7 @@ PINNED_CONTRACT_ARTIFACTS: tuple[tuple[str, str, str], ...] = (
 
 
 class SparkplugMessageType(StrEnum):
-    """Sparkplug B 3.0 (ISO/IEC 20237:2023) message types."""
+    """Sparkplug B 3.0 (ISO/IEC 20237:2023) edge-node and device operational message types."""
 
     NBIRTH = "NBIRTH"
     NDEATH = "NDEATH"
@@ -51,7 +55,24 @@ class SparkplugMessageType(StrEnum):
     DDATA = "DDATA"
     NCMD = "NCMD"
     DCMD = "DCMD"
-    STATE = "STATE"
+
+
+_NODE_MESSAGE_TYPES: frozenset[SparkplugMessageType] = frozenset(
+    {
+        SparkplugMessageType.NBIRTH,
+        SparkplugMessageType.NDEATH,
+        SparkplugMessageType.NDATA,
+        SparkplugMessageType.NCMD,
+    }
+)
+_DEVICE_MESSAGE_TYPES: frozenset[SparkplugMessageType] = frozenset(
+    {
+        SparkplugMessageType.DBIRTH,
+        SparkplugMessageType.DDEATH,
+        SparkplugMessageType.DDATA,
+        SparkplugMessageType.DCMD,
+    }
+)
 
 
 class SparkplugDataType(StrEnum):
@@ -67,10 +88,11 @@ class SparkplugDataType(StrEnum):
 
 
 class SparkplugMetricContract(BaseModel):
-    """One conformed Sparkplug metric entry carrying alias, unit, quality, and history flag."""
+    """One conformed Sparkplug process metric carrying alias, UNECE unit, quality, and history."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    kind: Literal["process"] = "process"
     name: str = Field(min_length=1)
     alias: int = Field(ge=1)
     datatype: SparkplugDataType
@@ -80,21 +102,64 @@ class SparkplugMetricContract(BaseModel):
     timestamp_utc_ms: int = Field(ge=0)
 
 
+class SparkplugControlMetricContract(BaseModel):
+    """Sparkplug control metric (e.g. Node Control/Rebirth boolean on NBIRTH, no UNECE unit)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["control"] = "control"
+    name: Literal["Node Control/Rebirth"] = "Node Control/Rebirth"
+    alias: int | None = Field(default=None, ge=1)
+    datatype: Literal[SparkplugDataType.BOOLEAN] = SparkplugDataType.BOOLEAN
+    value: bool = False
+    timestamp_utc_ms: int = Field(ge=0)
+
+
+SparkplugPayloadMetric = Annotated[
+    SparkplugMetricContract | SparkplugControlMetricContract,
+    Field(discriminator="kind"),
+]
+
+
+class SparkplugHostStateContract(BaseModel):
+    """Primary Host Application STATE contract (Sparkplug 3.0.0 N4).
+
+    Topic is `spBv1.0/STATE/{host_id}` (`tck-id-host-topic-phid-birth-topic`),
+    retained (`mqtt_retained=True`), with JSON payload `{"online": bool, "timestamp": utc_ms}`.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    namespace: Literal["spBv1.0"] = "spBv1.0"
+    host_id: str = Field(pattern=TOPIC_SEGMENT_PATTERN)
+    online: bool
+    timestamp: int = Field(ge=0)
+    mqtt_retained: Literal[True] = True
+
+    @property
+    def topic(self) -> str:
+        return f"{self.namespace}/STATE/{self.host_id}"
+
+    @property
+    def json_payload(self) -> dict[str, bool | int]:
+        return {"online": self.online, "timestamp": self.timestamp}
+
+
 class SparkplugEdgeSessionContract(BaseModel):
-    """Compliant Sparkplug Edge Node session contract (charter §14.1 N1-N5)."""
+    """Compliant Sparkplug 3.0.0 Edge Node / Device operational message contract (§14.1 N1-N5)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     namespace: Literal["spBv1.0"] = "spBv1.0"
     group_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9_-]*$")
-    edge_node_id: str = Field(min_length=1)
-    device_id: str | None = None
+    edge_node_id: str = Field(pattern=TOPIC_SEGMENT_PATTERN)
+    device_id: str | None = Field(default=None, pattern=TOPIC_SEGMENT_PATTERN)
     msg_type: SparkplugMessageType
     bd_seq: int = Field(ge=0, le=255)
-    seq: int = Field(ge=0, le=255)
-    mqtt_retained: bool
+    seq: int | None = Field(default=None, ge=0, le=255)
+    mqtt_retained: Literal[False] = False
     rebirth_command_supported: Literal[True] = True
-    metrics: list[SparkplugMetricContract] = Field(min_length=1)
+    metrics: list[SparkplugPayloadMetric] = Field(default_factory=list)
 
     @property
     def topic(self) -> str:
@@ -103,17 +168,56 @@ class SparkplugEdgeSessionContract(BaseModel):
 
     @model_validator(mode="after")
     def _validate_sparkplug_rules(self) -> SparkplugEdgeSessionContract:
-        # Charter §14.1 N2: Sparkplug operational messages are never MQTT-retained;
-        # only Primary Host STATE messages are retained.
-        if self.msg_type == SparkplugMessageType.STATE:
-            if not self.mqtt_retained:
-                raise ValueError("Sparkplug STATE messages must set mqtt_retained=True (N2/N4)")
-        elif self.mqtt_retained:
+        # Sparkplug 3.0.0 TCK: device_id is required on device messages and forbidden on node ones.
+        if self.msg_type in _DEVICE_MESSAGE_TYPES and self.device_id is None:
             raise ValueError(
-                f"Sparkplug operational message {self.msg_type.value} must set "
-                "mqtt_retained=False (charter §14.1 N2)"
+                f"Sparkplug {self.msg_type.value} messages must specify device_id "
+                "(tck-id-topic-structure-namespace-device-id-associated-message-types)"
             )
-        aliases = [metric.alias for metric in self.metrics]
+        if self.msg_type in _NODE_MESSAGE_TYPES and self.device_id is not None:
+            raise ValueError(
+                f"Sparkplug {self.msg_type.value} messages must not specify device_id "
+                "(tck-id-topic-structure-namespace-device-id-non-associated-message-types)"
+            )
+
+        # Sparkplug 3.0.0 TCK: NDEATH has no seq and carries only bdSeq (no additional metrics).
+        if self.msg_type == SparkplugMessageType.NDEATH:
+            if self.seq is not None:
+                raise ValueError(
+                    "Sparkplug NDEATH messages must not carry a seq number "
+                    "(tck-id-topics-ndeath-seq)"
+                )
+            if self.metrics:
+                raise ValueError(
+                    "Sparkplug NDEATH payload must carry only bdSeq with no extra metrics "
+                    "(tck-id-topics-ndeath-payload)"
+                )
+        else:
+            if self.seq is None:
+                raise ValueError(
+                    f"Sparkplug {self.msg_type.value} messages must specify seq 0..255"
+                )
+            if self.msg_type == SparkplugMessageType.NBIRTH:
+                if self.seq != 0:
+                    raise ValueError(
+                        "Sparkplug NBIRTH messages must set seq=0 (tck-id-topics-nbirth-seq-num)"
+                    )
+                has_rebirth = any(
+                    isinstance(m, SparkplugControlMetricContract)
+                    and m.name == "Node Control/Rebirth"
+                    for m in self.metrics
+                )
+                if not has_rebirth:
+                    raise ValueError(
+                        "Sparkplug NBIRTH messages must include boolean metric "
+                        "'Node Control/Rebirth' (charter §14.1 N5)"
+                    )
+            if self.msg_type != SparkplugMessageType.DDEATH and not self.metrics:
+                raise ValueError(
+                    f"Sparkplug {self.msg_type.value} messages require at least one metric"
+                )
+
+        aliases = [metric.alias for metric in self.metrics if metric.alias is not None]
         if len(aliases) != len(set(aliases)):
             raise ValueError("metric alias values must be unique within an edge session")
         return self
@@ -129,8 +233,8 @@ class RetainedUnsTopicContract(BaseModel):
     area: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
     production_unit: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
     equipment_class: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
-    equipment_id: str = Field(min_length=1)
-    metric: str = Field(min_length=1)
+    equipment_id: str = Field(pattern=TOPIC_SEGMENT_PATTERN)
+    metric: str = Field(pattern=TOPIC_SEGMENT_PATTERN)
     mqtt_retained: Literal[True] = True
     skip_historical_for_current_state: Literal[True] = True
 
@@ -143,7 +247,7 @@ class RetainedUnsTopicContract(BaseModel):
 
 
 class SparkplugUnsContract(BaseModel):
-    """Combined site-tier Sparkplug B and enterprise-tier retained ISA-95 UNS contract."""
+    """Combined Primary Host STATE, site-tier Sparkplug B, and enterprise-tier UNS contract."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -152,6 +256,7 @@ class SparkplugUnsContract(BaseModel):
         default=ICE_CONTRACT_RELEASE,
         pattern=r"^ice-contracts-v[0-9]+\.[0-9]+\.[0-9]+$",
     )
+    primary_host_state: SparkplugHostStateContract
     edge_session: SparkplugEdgeSessionContract
     enterprise_uns: RetainedUnsTopicContract
 

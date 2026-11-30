@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-11-30 UTC (Reusable ICE contract package `ice-contracts-v1.0.0` complete: declarative tag-to-ISA-95 mapping schema `config/mappings/mapping-table.schema.json`, Sparkplug B 3.0 & retained ISA-95 UNS publication schema `config/mappings/sparkplug-uns-contract.schema.json`, N18 `config/mappings/units.yaml`, and SHA-256 manifest `config/mappings/ice-contract-manifest.json` with `185` passing tests. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures while live broker publishing remains Phase 2. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-11-30 UTC (Reusable ICE contract package `ice-contracts-v1.0.0` complete: declarative tag-to-ISA-95 mapping schema `config/mappings/mapping-table.schema.json`, Sparkplug B 3.0 & retained ISA-95 UNS publication schema `config/mappings/sparkplug-uns-contract.schema.json`, N18 `config/mappings/units.yaml`, and SHA-256 manifest `config/mappings/ice-contract-manifest.json` with `187` passing tests. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures while live broker publishing remains Phase 2. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -114,7 +114,7 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | R2 `lagos-chem-l0` wide Parquet, zstd, melt-on-read. 17 objects listed 2026-08-20 |
 | R2 object I/O | Works from Cursor Cloud env secrets (`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`). No package reader yet. Do not write warehouse objects. |
-| Tests | **185 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
+| Tests | **187 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` (pre-PPC synthetic data superseded as enterprise truth per 2026-11-30 owner ruling; kept as unit-test code) |
 | Reusable contracts (`ice-contracts-v1.0.0`) | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py` |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |

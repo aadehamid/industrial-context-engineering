@@ -15,7 +15,7 @@ contracts (`src/scada_harmonizer/datagen/sparkplug/contracts.py`,
 `config/mappings/sparkplug-uns-contract.schema.json`), pinned both reusable schemas
 and `units.yaml` by SHA-256 in `config/mappings/ice-contract-manifest.json`
 (`ice-contracts-v1.0.0`), added six unit tests in
-`tests/test_sparkplug_uns_contract.py` (total 185 tests), and recorded the owner's
+`tests/test_sparkplug_uns_contract.py` (total 187 tests), and recorded the owner's
 2026-11-30 ruling that pre-PPC synthetic data is superseded by PPC's canonical
 world model (keeping `unit100_pt101.yaml` strictly as a unit-test fixture).
 
