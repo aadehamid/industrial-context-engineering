@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from scada_harmonizer.datagen.plc_mapping.models import UneceUnitCode, mapping_json_schema
 from scada_harmonizer.datagen.records import Quality
 
-ICE_CONTRACT_RELEASE = "ice-contracts-v1.0.0"
+ICE_CONTRACT_RELEASE = "ice-contracts-v1.1.0"
 
 # Sparkplug 3.0.0 & MQTT topic segment identifiers forbid '/', '+', '#', and whitespace.
 TOPIC_SEGMENT_PATTERN = r"^[^/+#\s]+$"
