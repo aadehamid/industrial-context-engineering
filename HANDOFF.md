@@ -1,18 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-11-27 UTC (repository renamed from `scada_harmonization`
-to `industrial-context-engineering`; companion repository renamed from
-`Engineering_Drawing_to_Graph` to `engineering-drawing-intelligence`; superseded
-PR #59 closed; PPC baseline and canonical world-model boundary through `ADR-0040`–`0056` recorded in
-[README.md](README.md#relationship-to-pearland-petroleum-corporation-ppc),
-[LSC-003](docs/LSC-003_Synthetic_Data_Generation_Strategy.md),
-[LSC-REF-001](docs/LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md), and
-[LSC-REG-002](docs/LSC-REG-002_Source_and_Integration_Register.md); Python
-package `src/scada_harmonizer/`, R2 prefix `lagos-chem-l0/`, and Eraser
-workspace `scada_harmonization` remain unchanged; prior merged baseline PRs
-#62–#69 stand; mapping-table spine remains the next build slice; run
-`scripts/facts.py main` for the tip)
+**Last updated:** 2026-11-30 UTC (Phase 0 mapping-table spine first slice landed: `config/mappings/unit100_pt101.yaml`, exported JSON Schema `config/mappings/mapping-table.schema.json`, Pydantic v2 models in `src/scada_harmonizer/datagen/plc_mapping/models.py`, and `tests/test_phase0_mapping.py` covering `xmeas_7` / `PT-101` across all four sites with charter §14 columns; Sparkplug B UNS publication contract stays held pending owner approval; run `scripts/facts.py main` for the tip)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -24,7 +13,7 @@ The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
 [The project charter](docs/LSC-001_Problem_Statement_and_Project_Charter.md)
 defines the project. This file owns continuity and current status.
 
-## 2. Current status (2026-11-08)
+## 2. Current status (2026-11-30)
 
 Dagger v1.0.0-beta.25 wraps the unchanged
 `scripts/check.sh`. Run `./scripts/dagger.sh check --progress plain`.
@@ -69,7 +58,7 @@ stream landed (#33). Unit 100 Rev B one-pager + 59-row tag list landed (#35). Th
 landed (#46). PR #57 merged: charter §12 #13 amendment splits Plane 3 into three roles
 (catalog = OpenMetadata 2.x; ontology authoring = RDF/OWL + SHACL validated by Apache-2.0
 `pyshacl`; runtime graph = Neo4j fed from the SHACL-validated TTL via BSD-3-Clause `rdflib`
-→ Cypher `MERGE`). Mapping table is unwritten — that is the next build slice. Walkthrough is a parallel
+→ Cypher `MERGE`). First locked mapping slice (`xmeas_7` / `PT-101` × 4 sites in `config/mappings/unit100_pt101.yaml` + N18 `units.yaml` + Pydantic contract models) is implemented; remaining 58 rows and Sparkplug stay staged. Walkthrough is a parallel
 path, not a gate. Cursor remains at §0.2.**
 
 **The `main` tip is deliberately not pinned in this file.** It moves on every merge, and a pin here
@@ -112,8 +101,9 @@ caption so vibration/power are not TEP PVs; HITL "L0 Shadow" (N30) vs Purdue L0.
 
 Design + charter complete; **all infrastructure decisions resolved**. Phase 1 L0
 (ingestion / generation / augmentation / replay) is on `main` (PRs #28 + #29 + #31 + #33).
-Mapping-table YAML is **not written** and is **not gated** on the walkthrough (owner lock
-2026-08-19). Hamid runs Diagram 1 independently. Hand-built Eraser **Diagram 1 v2** is
+The first locked mapping-table slice (`config/mappings/unit100_pt101.yaml` + `units.yaml` +
+Pydantic contract models in `src/scada_harmonizer/datagen/plc_mapping/models.py`) is implemented
+and is **not gated** on the walkthrough (owner lock 2026-08-19). Hamid runs Diagram 1 independently. Hand-built Eraser **Diagram 1 v2** is
 still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just-in-time.
 
 **Repo snapshot:**
@@ -124,12 +114,13 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | R2 `lagos-chem-l0` wide Parquet, zstd, melt-on-read. 17 objects listed 2026-08-20 |
 | R2 object I/O | Works from Cursor Cloud env secrets (`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`). No package reader yet. Do not write warehouse objects. |
-| Tests | **172 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
+| Tests | **179 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` |
+| Phase 0 mapping spine | `config/mappings/unit100_pt101.yaml`, `config/mappings/units.yaml`, `config/mappings/mapping-table.schema.json`, `datagen/plc_mapping/models.py` (`mapping-contracts-v1.0.0`, `xmeas_7` / `PT-101` × 4 sites) |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |
 | Goldens | TEP `f5b9d1cf…e6d33516` (do not change); machine stream `84b9f088…2159f0` |
 | Unit 100 L0 join | Rev B PDF + 59-row CSV. **Done for ingestion.** Extra pages + DEXPI are other tracks (§2.1) |
-| Not in repo | mapping-table YAML; DEXPI / `book.py`; Phase 2+ services; Marimo notebooks; R2 melt client |
+| Not in repo | remaining 58 mapping rows; Sparkplug B UNS contract; DEXPI / `book.py`; Phase 2+ services; Marimo notebooks; R2 melt client |
 | Open PRs | Run `gh pr list --state open`. Not listed here, for the same reason |
 | Walkthrough | **parallel, not a build gate.** §0.1 done; Hamid resumes §0.2 Purdue |
 
@@ -203,25 +194,25 @@ them. This handoff does not maintain a second decision ledger.
 
 ---
 
-## 3. What's next — mapping spine is the build; P&ID book is a later lap
+## 3. What's next — expand remaining mapping rows and unlock Sparkplug contract
 
-### Next build session — mapping-table spine (Phase 0 exit)
+### Completed first slice — mapping-table spine (`xmeas_7` / `PT-101` × 4 sites)
 
-**Kickoff prompt (paste into a fresh session):**
+The locked first slice is now implemented in `config/mappings/unit100_pt101.yaml`,
+`config/mappings/units.yaml`, `config/mappings/mapping-table.schema.json`,
+`src/scada_harmonizer/datagen/plc_mapping/models.py`, and `tests/test_phase0_mapping.py`.
+Owner confirmation is still open on the chosen Beaumont `0.0..3000.0 kPa gauge` engineering-unit
+span (Downs & Vogel 1993 high shutdown limit; R2 warehouse min/max check not yet run).
 
-> Read `HANDOFF.md` §2.1 and §3, `docs/LSC-001_Problem_Statement_and_Project_Charter.md` §6 (three-stage
-> table) + §14 N8/N10/N11/N17/N18, `docs/LSC-004_Level_0_Contract.md`, and
-> `tests/fixtures/datagen/pid/tag_schedule.csv`. Phase 1 L0 is done. We are
-> writing the first mapping-table slice: **one analog × four sites**, YAML +
-> Pydantic, including the §14 columns. First row is locked: L0 `xmeas_7` =
-> drawing `PT-101` (reactor pressure on R-101). Format is YAML. Explain the
-> three stages and the §14 columns, then write the models + YAML + a small
-> test. Do not dump all 59 rows. Do not start Sparkplug. Do not start the
-> Phase 5b.1 drawing extraction (that is a later phase, and its toolchain is not
-> selected).
-> Do not draw extra P&ID pages unless I say so.
+### Next build session — remaining mapping rows and Sparkplug B UNS contract
 
-**Locked for that session (2026-08-20):**
+1. Confirm the Beaumont `PT-101` EU span against the R2 `lagos-chem-l0` warehouse min/max and
+   expand the remaining 58 Unit 100 rows from `tests/fixtures/datagen/pid/tag_schedule.csv`
+   (including machine-stream 1 s PVs on `P-101` and `K-201`).
+2. Once the owner lifts the Sparkplug hold, publish the declarative Sparkplug B UNS publication
+   contract schema (`charter §14.1` N1–N7) for downstream consumers.
+
+**Locked parameters carried forward from the first slice (2026-08-20):**
 
 | Item | Value |
 |------|--------|
@@ -238,13 +229,11 @@ them. This handoff does not maintain a second decision ledger.
 | Governance | owner / definition / lineage on the metric (catalog, not a comment) |
 | Out of this slice | lots / work-order / material IDs (Phase 5); machine-stream PVs (already EU; later rows); R2 melt client |
 
-**First-PR files (keep it small):**
+**Shipped in the first mapping PR (`mapping-contracts-v1.0.0`):**
 
-1. `config/mappings/` YAML — one metric, four `site` bindings.
-2. Pydantic models under `src/scada_harmonizer/datagen/plc_mapping/` (that layer’s first real code; replace the README-only stub).
-3. `tests/test_phase0_mapping.py` — load YAML, validate, four sites, §14 columns present, join key equals CSV `PT-101` → `xmeas_7`. No network.
-
-Cadence: explain → align (locks above are the align) → build piece by piece → `uv run pytest` → prune. Learning-first: show the YAML as data before any helper that hides it.
+1. `config/mappings/unit100_pt101.yaml`, `config/mappings/units.yaml`, and exported `config/mappings/mapping-table.schema.json`.
+2. Pydantic v2 models (`MappingTable`, `MetricMapping`, `SiteBinding`, `LinearScale`, `QualityMap`, `UnitsTable`, `scale_linear`) under `src/scada_harmonizer/datagen/plc_mapping/models.py`.
+3. `tests/test_phase0_mapping.py` validating YAML, all four sites, §14 columns, `units.yaml`, CSV `PT-101` → `xmeas_7` join parity, and exported JSON Schema sync with no network calls.
 
 ### P&ID drawing lap — pickup when Hamid says so (not the default next)
 
