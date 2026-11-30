@@ -306,7 +306,9 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     assert uns_payload["value"] == pytest.approx(14000.0)
     assert uns_payload["unit"] == "KPA"
 
-    # Publish a second metric on device 4B so rebirth must declare BOTH metrics.
+    # Publish a second metric on already-born device 4B: Sparkplug 3.0.0 requires DDEATH before
+    # re-birthing device 4B with BOTH live metrics, followed by DDATA and retained UNS.
+    before_second_metric = len(transport.messages)
     obs_temp = pipeline.conform(
         RawSiteObservation(
             site_id="refinery_a",
@@ -317,6 +319,28 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
         )
     )
     assert pub.publish_observation(obs_temp) is True
+    second_metric_frames = transport.messages[before_second_metric:]
+    assert [m.topic for m in second_metric_frames] == [
+        "spBv1.0/pearland-petroleum:refinery_a/DDEATH/hcu-edge-01/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DBIRTH/hcu-edge-01/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-01/4B",
+        obs_temp.uns_topic,
+    ]
+    ddeath_frame = SparkplugEdgeSessionContract.model_validate_json(second_metric_frames[0].payload)
+    assert ddeath_frame.device_id == "4B"
+    assert ddeath_frame.metrics == []
+    assert ddeath_frame.bd_seq == 0
+    assert ddeath_frame.seq == 3
+    assert second_metric_frames[0].retain is False
+    rebirth_4b = SparkplugEdgeSessionContract.model_validate_json(second_metric_frames[1].payload)
+    assert rebirth_4b.seq == 4
+    assert {m.name for m in rebirth_4b.metrics} == {
+        "4B/h2_partial_pressure",
+        "4B/reactor_wabt_temp",
+    }
+    assert all(m.kind == "process" and m.is_historical is False for m in rebirth_4b.metrics)
+    assert second_metric_frames[3].retain is True
+    assert json.loads(second_metric_frames[3].payload)["value"] == pytest.approx(385.5)
 
     # 2. Host goes OFFLINE -> observations buffer; when host returns ONLINE, N3/N4 requires:
     #    fresh NBIRTH (same bdSeq=0, seq=0) -> DBIRTH (live metrics, is_historical=False) ->
@@ -393,9 +417,9 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     assert ndeath_s2.bd_seq == 1
     assert ndeath_s2.seq is None
 
-    # 6. Cold-start offline buffering before first ONLINE: DBIRTH seeds from the LATEST
-    #    buffered sample (is_historical=False), persists into live metrics for NCMD rebirth,
-    #    and flushes all queued samples chronologically with is_historical=True.
+    # 6. Cold-start offline buffering before first ONLINE: DBIRTH and retained ISA-95 UNS seed
+    #    once from the LATEST live-originated buffered sample (is_historical=False), persist into
+    #    live metrics for NCMD rebirth, and flush all queued samples chronologically as historical.
     cold_transport = RecordingMqttTransport()
     cold_pub = SparkplugUnsPublisher(
         enterprise="pearland-petroleum",
@@ -431,6 +455,7 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
         "spBv1.0/STATE/ppc-primary-host",
         "spBv1.0/pearland-petroleum:refinery_a/NBIRTH/hcu-edge-cold",
         "spBv1.0/pearland-petroleum:refinery_a/DBIRTH/hcu-edge-cold/4B",
+        cold_obs_2.uns_topic,
         "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-cold/4B",
         "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-cold/4B",
     ]
@@ -440,7 +465,47 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     assert cold_dbirth.metrics[0].kind == "process"
     assert cold_dbirth.metrics[0].is_historical is False
     assert cold_dbirth.metrics[0].timestamp_utc_ms == 1764462060000
+    cold_uns_msgs = [m for m in cold_transport.messages if m.topic == cold_obs_2.uns_topic]
+    assert len(cold_uns_msgs) == 1
+    assert cold_uns_msgs[0].retain is True
+    cold_retained = json.loads(cold_transport.retained_state()[cold_obs_2.uns_topic])
+    assert cold_retained["value"] == pytest.approx(12500.0)
+    assert cold_retained["unit"] == "KPA"
+    assert cold_retained["timestamp_utc_ms"] == 1764462060000
     cold_rebirth = cold_pub.handle_rebirth_command(timestamp_utc_ms=1764462200000)
     assert len(cold_rebirth) == 2
     assert cold_rebirth[1].device_id == "4B"
     assert cold_rebirth[1].metrics[0].timestamp_utc_ms == 1764462060000
+
+    # 7. Pre-flagged historical backfill buffered while offline is declared on DBIRTH and flushed
+    #    as historical DDATA, but must NEVER seed retained UNS or persist into live NCMD rebirths.
+    backfill_transport = RecordingMqttTransport()
+    backfill_pub = SparkplugUnsPublisher(
+        enterprise="pearland-petroleum",
+        site="refinery_a",
+        edge_node_id="hcu-edge-backfill",
+        host_id="ppc-primary-host",
+        transport=backfill_transport,
+    )
+    backfill_obs = pipeline.conform(
+        RawSiteObservation(
+            site_id="refinery_a",
+            plc_tag="REFA.HCU.PI_4103.PV",
+            raw_value=88.0,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764400000000,
+            is_historical=True,
+        )
+    )
+    assert backfill_pub.publish_observation(backfill_obs) is False
+    backfill_pub.publish_host_state(online=True, timestamp_utc_ms=1764462300000)
+    assert [m.topic for m in backfill_transport.messages] == [
+        "spBv1.0/STATE/ppc-primary-host",
+        "spBv1.0/pearland-petroleum:refinery_a/NBIRTH/hcu-edge-backfill",
+        "spBv1.0/pearland-petroleum:refinery_a/DBIRTH/hcu-edge-backfill/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-backfill/4B",
+    ]
+    assert backfill_obs.uns_topic not in backfill_transport.retained_state()
+    backfill_rebirth = backfill_pub.handle_rebirth_command(timestamp_utc_ms=1764462400000)
+    assert len(backfill_rebirth) == 1
+    assert backfill_rebirth[0].msg_type.value == "NBIRTH"

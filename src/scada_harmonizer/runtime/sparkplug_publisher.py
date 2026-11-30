@@ -5,12 +5,14 @@ Implements transport-agnostic Sparkplug 3.0.0 TCK session semantics:
   store-and-forward buffering while offline and fresh `NBIRTH` -> `DBIRTH` -> ordered
   historical `DDATA` flush on OFFLINE->ONLINE transition (N3, N4).
 - Non-retained `NBIRTH` (`seq=0`, `Node Control/Rebirth`), `DBIRTH` (declaring every live metric
-  on each device with `is_historical=False`), `DDATA`, and `NDEATH` (`seq=None`, `bdSeq` only)
-  validated against `SparkplugEdgeSessionContract` (N1-N3).
+  on each device with `is_historical=False`), `DDEATH` (before re-birthing an already-born device
+  that introduces a new metric), `DDATA`, and `NDEATH` (`seq=None`, `bdSeq` only) validated
+  against `SparkplugEdgeSessionContract` (N1-N3).
 - `NCMD` `Node Control/Rebirth` rebirth handling keeping `bdSeq` constant within the active MQTT
   session and declaring every live device metric (N5).
-- Retained seven-level ISA-95 UNS publication strictly skipping historical store-and-forward
-  replays so current retained state is never overwritten by old readings (N19).
+- Retained seven-level ISA-95 UNS publication seeding offline-only live metrics once on birth
+  and strictly skipping historical store-and-forward or backfill replays so current retained state
+  is never overwritten by old readings (N1, N2, N19).
 """
 
 from __future__ import annotations
@@ -151,22 +153,46 @@ class SparkplugUnsPublisher:
             self._store_and_forward.clear()
 
             # Build per-device birth metric snapshots from existing live state first (never
-            # overwriting live values). For any metric seen only in the offline buffer, seed
-            # DBIRTH and _live_device_metrics from the latest buffered sample (is_historical=False)
-            # so N2/N3 birth-seeded current state and subsequent NCMD rebirths include every metric.
+            # overwriting live values). For any live-originated (`not obs.is_historical`) metric
+            # seen only in the offline buffer, seed _live_device_metrics, DBIRTH, and retained
+            # ISA-95 UNS once from the latest buffered sample so N1/N2/N3 current state and later
+            # NCMD rebirths include it. Pre-flagged backfill samples (`obs.is_historical=True`)
+            # are declared in DBIRTH for Sparkplug compliance without entering live state or UNS.
             offline_only_latest: dict[tuple[str, str], ConformedObservation] = {}
             for obs in queued:
+                if obs.is_historical:
+                    continue
                 existing_live = self._live_device_metrics.get(obs.equipment_id, {})
                 if obs.sparkplug_metric_path not in existing_live:
-                    offline_only_latest[(obs.equipment_id, obs.sparkplug_metric_path)] = obs
+                    key = (obs.equipment_id, obs.sparkplug_metric_path)
+                    prev = offline_only_latest.get(key)
+                    if prev is None or obs.timestamp_utc_ms >= prev.timestamp_utc_ms:
+                        offline_only_latest[key] = obs
 
+            seeded_live: list[ConformedObservation] = []
             for (dev_id, metric_path), latest_obs in offline_only_latest.items():
                 seeded = latest_obs.model_copy(update={"is_historical": False})
                 self._live_device_metrics.setdefault(dev_id, {})[metric_path] = seeded
+                seeded_live.append(seeded)
 
-            for dev_id, metrics_map in self._live_device_metrics.items():
+            birth_plan: dict[str, dict[str, ConformedObservation]] = {
+                dev_id: dict(metrics_map)
+                for dev_id, metrics_map in self._live_device_metrics.items()
+                if metrics_map
+            }
+            for obs in queued:
+                dev_plan = birth_plan.setdefault(obs.equipment_id, {})
+                if obs.sparkplug_metric_path not in dev_plan:
+                    dev_plan[obs.sparkplug_metric_path] = obs.model_copy(
+                        update={"is_historical": False}
+                    )
+
+            for dev_id, metrics_map in birth_plan.items():
                 if metrics_map:
                     self._emit_dbirth_for_device(dev_id, list(metrics_map.values()))
+
+            for seeded in seeded_live:
+                self._emit_retained_uns(seeded)
 
             for obs in queued:
                 historical_obs = obs.model_copy(update={"is_historical": True})
@@ -230,8 +256,12 @@ class SparkplugUnsPublisher:
             dev_live = self._live_device_metrics.setdefault(obs.equipment_id, {})
             dev_live[obs.sparkplug_metric_path] = obs
 
-        declared = self._declared_device_metrics.get(obs.equipment_id, set())
-        if obs.sparkplug_metric_path not in declared:
+        declared = self._declared_device_metrics.get(obs.equipment_id)
+        if declared is None or obs.sparkplug_metric_path not in declared:
+            if declared is not None:
+                # Sparkplug 3.0.0 requires DDEATH before re-birthing an already-born device
+                # to expand its metric inventory within the same edge-node session.
+                self._emit_ddeath_for_device(obs.equipment_id)
             birth_metrics = dict(self._live_device_metrics.get(obs.equipment_id, {}))
             if obs.sparkplug_metric_path not in birth_metrics:
                 birth_metrics[obs.sparkplug_metric_path] = obs.model_copy(
@@ -292,6 +322,25 @@ class SparkplugUnsPublisher:
             is_historical=obs.is_historical,
             timestamp_utc_ms=obs.timestamp_utc_ms,
         )
+
+    def _emit_ddeath_for_device(self, device_id: str) -> SparkplugEdgeSessionContract:
+        ddeath = SparkplugEdgeSessionContract(
+            group_id=self._group_id,
+            edge_node_id=self._edge_node_id,
+            device_id=device_id,
+            msg_type=SparkplugMessageType.DDEATH,
+            bd_seq=self._bd_seq,
+            seq=self._next_seq(),
+            metrics=[],
+        )
+        self._transport.publish(
+            ddeath.topic,
+            ddeath.model_dump_json().encode("utf-8"),
+            qos=0,
+            retain=ddeath.mqtt_retained,
+        )
+        self._declared_device_metrics.pop(device_id, None)
+        return ddeath
 
     def _emit_dbirth_for_device(
         self, device_id: str, observations: list[ConformedObservation]
