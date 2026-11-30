@@ -34,10 +34,10 @@ metrics:
           eu_min: 0.0
           eu_max: 3000.0
           span_source: >-
-            Span chosen for this project (pending owner confirmation): 0.0 to the
-            Downs & Vogel (1993) high shutdown limit of 3000.0 kPa gauge (base case
-            2705.0 kPa gauge). Not a vendor datasheet range; R2 warehouse min/max
-            check was not run in this offline PR.
+            Unit-test fixture span chosen for this schema contract (0.0 to the
+            Downs & Vogel 1993 high shutdown limit of 3000.0 kPa gauge). Per the
+            2026-11-30 owner ruling, pre-PPC synthetic warehouse data in R2
+            lagos-chem-l0 is superseded and not used as enterprise truth.
         quality_map:
           protocol: modbus-comms-inferred
           default_clean: Good

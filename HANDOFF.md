@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-11-30 UTC (Phase 0 mapping-table spine first slice landed: `config/mappings/unit100_pt101.yaml`, exported JSON Schema `config/mappings/mapping-table.schema.json`, Pydantic v2 models in `src/scada_harmonizer/datagen/plc_mapping/models.py`, and `tests/test_phase0_mapping.py` covering `xmeas_7` / `PT-101` across all four sites with charter §14 columns; Sparkplug B UNS publication contract stays held pending owner approval; run `scripts/facts.py main` for the tip)
+**Last updated:** 2026-11-30 UTC (Reusable ICE contract package `ice-contracts-v1.0.0` complete: declarative tag-to-ISA-95 mapping schema `config/mappings/mapping-table.schema.json`, Sparkplug B 3.0 & retained ISA-95 UNS publication schema `config/mappings/sparkplug-uns-contract.schema.json`, N18 `config/mappings/units.yaml`, and SHA-256 manifest `config/mappings/ice-contract-manifest.json` with `187` passing tests. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures while live broker publishing remains Phase 2. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -114,13 +114,13 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | R2 `lagos-chem-l0` wide Parquet, zstd, melt-on-read. 17 objects listed 2026-08-20 |
 | R2 object I/O | Works from Cursor Cloud env secrets (`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`). No package reader yet. Do not write warehouse objects. |
-| Tests | **179 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
-| Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` |
-| Phase 0 mapping spine | `config/mappings/unit100_pt101.yaml`, `config/mappings/units.yaml`, `config/mappings/mapping-table.schema.json`, `datagen/plc_mapping/models.py` (`mapping-contracts-v1.0.0`, `xmeas_7` / `PT-101` × 4 sites) |
+| Tests | **187 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
+| Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` (pre-PPC synthetic data superseded as enterprise truth per 2026-11-30 owner ruling; kept as unit-test code) |
+| Reusable contracts (`ice-contracts-v1.0.0`) | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py` |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |
-| Goldens | TEP `f5b9d1cf…e6d33516` (do not change); machine stream `84b9f088…2159f0` |
+| Goldens | TEP `f5b9d1cf…e6d33516` (unit-test pin); machine stream `84b9f088…2159f0` |
 | Unit 100 L0 join | Rev B PDF + 59-row CSV. **Done for ingestion.** Extra pages + DEXPI are other tracks (§2.1) |
-| Not in repo | remaining 58 mapping rows; Sparkplug B UNS contract; DEXPI / `book.py`; Phase 2+ services; Marimo notebooks; R2 melt client |
+| Not in repo | live Sparkplug MQTT broker runtime; DEXPI / `book.py`; Phase 2+ services; Marimo notebooks; R2 melt client |
 | Open PRs | Run `gh pr list --state open`. Not listed here, for the same reason |
 | Walkthrough | **parallel, not a build gate.** §0.1 done; Hamid resumes §0.2 Purdue |
 
@@ -196,21 +196,16 @@ them. This handoff does not maintain a second decision ledger.
 
 ## 3. What's next — expand remaining mapping rows and unlock Sparkplug contract
 
-### Completed first slice — mapping-table spine (`xmeas_7` / `PT-101` × 4 sites)
+### Completed contract package (`ice-contracts-v1.0.0`)
 
-The locked first slice is now implemented in `config/mappings/unit100_pt101.yaml`,
-`config/mappings/units.yaml`, `config/mappings/mapping-table.schema.json`,
-`src/scada_harmonizer/datagen/plc_mapping/models.py`, and `tests/test_phase0_mapping.py`.
-Owner confirmation is still open on the chosen Beaumont `0.0..3000.0 kPa gauge` engineering-unit
-span (Downs & Vogel 1993 high shutdown limit; R2 warehouse min/max check not yet run).
+Both reusable ICE contract schemas are now published and pinned by SHA-256 in
+`config/mappings/ice-contract-manifest.json`:
+1. Declarative tag-to-ISA-95 mapping contract (`config/mappings/mapping-table.schema.json`, `config/mappings/units.yaml`, `src/scada_harmonizer/datagen/plc_mapping/models.py`).
+2. Declarative Sparkplug B 3.0 and retained ISA-95 UNS publication contract (`config/mappings/sparkplug-uns-contract.schema.json`, `src/scada_harmonizer/datagen/sparkplug/contracts.py`).
 
-### Next build session — remaining mapping rows and Sparkplug B UNS contract
+### Next build session — Phase 2 runtime against PPC world model
 
-1. Confirm the Beaumont `PT-101` EU span against the R2 `lagos-chem-l0` warehouse min/max and
-   expand the remaining 58 Unit 100 rows from `tests/fixtures/datagen/pid/tag_schedule.csv`
-   (including machine-stream 1 s PVs on `P-101` and `K-201`).
-2. Once the owner lifts the Sparkplug hold, publish the declarative Sparkplug B UNS publication
-   contract schema (`charter §14.1` N1–N7) for downstream consumers.
+Per the owner's 2026-11-30 ruling ("All the existing syntheic data in other repos are no longer valid since they were created before PPC world model"), do not expand or calibrate against legacy pre-PPC `lagos-chem-l0` R2 data. Future runtime work consumes observable OT streams exported by PPC's canonical Refinery A world model through the versioned `ice-contracts-v1.0.0` contracts.
 
 **Locked parameters carried forward from the first slice (2026-08-20):**
 
