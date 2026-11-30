@@ -1,13 +1,14 @@
 # mappings — the three-stage mapping table (THE SPINE)
 
-> **Status: first locked slice implemented (`mapping-contracts-v1.0.0`).**
-> `unit100_pt101.yaml` defines the locked first row (`xmeas_7` = drawing `PT-101`
-> on `R-101`, Sparkplug `R-101/Pressure`) across all four sites, paired with the
-> Phase 0 UNECE Rec 20 units table in `units.yaml`, validated by Pydantic models
-> in `src/scada_harmonizer/datagen/plc_mapping/models.py` and exported to
-> `mapping-table.schema.json`. Regenerate the JSON Schema after model edits with:
-> `uv run python -m scada_harmonizer.datagen.plc_mapping.models --write-schema`.
-> The remaining 58 rows and Sparkplug B publication stay staged for later slices.
+> **Status: reusable contract package published (`ice-contracts-v1.0.0`).**
+> `ice-contract-manifest.json` pins by exact SHA-256 the three reusable contract
+> artifacts: `mapping-table.schema.json` (declarative tag-to-ISA-95 YAML contract),
+> `sparkplug-uns-contract.schema.json` (Sparkplug B 3.0 & retained ISA-95 UNS
+> publication contract), and `units.yaml` (charter N18 UNECE Rec 20 units table).
+> `unit100_pt101.yaml` remains a minimal four-site unit-test fixture (per the
+> 2026-11-30 owner ruling, pre-PPC synthetic data is superseded by the PPC world
+> model). Regenerate schemas and the SHA-256 manifest with:
+> `uv run python -m scada_harmonizer.datagen.sparkplug.contracts`.
 
 What will live here (charter §6 + §8.1 Phase 0 exit criteria): the
 `friendly source variable → site-specific PLC tag → Sparkplug metric + asset path` table,

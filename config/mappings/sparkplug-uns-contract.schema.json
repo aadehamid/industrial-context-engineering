@@ -1,0 +1,270 @@
+{
+  "$defs": {
+    "Quality": {
+      "description": "Canonical quality (charter \u00a714 N10). Always present on an L0 row.",
+      "enum": [
+        "Good",
+        "Uncertain",
+        "Bad",
+        "Stale"
+      ],
+      "title": "Quality",
+      "type": "string"
+    },
+    "RetainedUnsTopicContract": {
+      "additionalProperties": false,
+      "description": "Enterprise-tier retained plain-MQTT ISA-95 UNS topic contract (charter \u00a714.1 N1-N2, N19).",
+      "properties": {
+        "enterprise": {
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "title": "Enterprise",
+          "type": "string"
+        },
+        "site": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Site",
+          "type": "string"
+        },
+        "area": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Area",
+          "type": "string"
+        },
+        "production_unit": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Production Unit",
+          "type": "string"
+        },
+        "equipment_class": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Equipment Class",
+          "type": "string"
+        },
+        "equipment_id": {
+          "minLength": 1,
+          "title": "Equipment Id",
+          "type": "string"
+        },
+        "metric": {
+          "minLength": 1,
+          "title": "Metric",
+          "type": "string"
+        },
+        "mqtt_retained": {
+          "const": true,
+          "default": true,
+          "title": "Mqtt Retained",
+          "type": "boolean"
+        },
+        "skip_historical_for_current_state": {
+          "const": true,
+          "default": true,
+          "title": "Skip Historical For Current State",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enterprise",
+        "site",
+        "area",
+        "production_unit",
+        "equipment_class",
+        "equipment_id",
+        "metric"
+      ],
+      "title": "RetainedUnsTopicContract",
+      "type": "object"
+    },
+    "SparkplugDataType": {
+      "description": "Supported Sparkplug B payload scalar datatypes.",
+      "enum": [
+        "Int32",
+        "Int64",
+        "Float",
+        "Double",
+        "Boolean",
+        "String",
+        "DateTime"
+      ],
+      "title": "SparkplugDataType",
+      "type": "string"
+    },
+    "SparkplugEdgeSessionContract": {
+      "additionalProperties": false,
+      "description": "Compliant Sparkplug Edge Node session contract (charter \u00a714.1 N1-N5).",
+      "properties": {
+        "namespace": {
+          "const": "spBv1.0",
+          "default": "spBv1.0",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "group_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9_-]*$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "edge_node_id": {
+          "minLength": 1,
+          "title": "Edge Node Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "msg_type": {
+          "$ref": "#/$defs/SparkplugMessageType"
+        },
+        "bd_seq": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Bd Seq",
+          "type": "integer"
+        },
+        "seq": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "mqtt_retained": {
+          "title": "Mqtt Retained",
+          "type": "boolean"
+        },
+        "rebirth_command_supported": {
+          "const": true,
+          "default": true,
+          "title": "Rebirth Command Supported",
+          "type": "boolean"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/SparkplugMetricContract"
+          },
+          "minItems": 1,
+          "title": "Metrics",
+          "type": "array"
+        }
+      },
+      "required": [
+        "group_id",
+        "edge_node_id",
+        "msg_type",
+        "bd_seq",
+        "seq",
+        "mqtt_retained",
+        "metrics"
+      ],
+      "title": "SparkplugEdgeSessionContract",
+      "type": "object"
+    },
+    "SparkplugMessageType": {
+      "description": "Sparkplug B 3.0 (ISO/IEC 20237:2023) message types.",
+      "enum": [
+        "NBIRTH",
+        "NDEATH",
+        "DBIRTH",
+        "DDEATH",
+        "NDATA",
+        "DDATA",
+        "NCMD",
+        "DCMD",
+        "STATE"
+      ],
+      "title": "SparkplugMessageType",
+      "type": "string"
+    },
+    "SparkplugMetricContract": {
+      "additionalProperties": false,
+      "description": "One conformed Sparkplug metric entry carrying alias, unit, quality, and history flag.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "alias": {
+          "minimum": 1,
+          "title": "Alias",
+          "type": "integer"
+        },
+        "datatype": {
+          "$ref": "#/$defs/SparkplugDataType"
+        },
+        "unit": {
+          "$ref": "#/$defs/UneceUnitCode"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality"
+        },
+        "is_historical": {
+          "default": false,
+          "title": "Is Historical",
+          "type": "boolean"
+        },
+        "timestamp_utc_ms": {
+          "minimum": 0,
+          "title": "Timestamp Utc Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "alias",
+        "datatype",
+        "unit",
+        "quality",
+        "timestamp_utc_ms"
+      ],
+      "title": "SparkplugMetricContract",
+      "type": "object"
+    },
+    "UneceUnitCode": {
+      "description": "Canonical UNECE Rec 20 unit codes (charter \u00a714 N18).",
+      "enum": [
+        "KPA"
+      ],
+      "title": "UneceUnitCode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Combined site-tier Sparkplug B and enterprise-tier retained ISA-95 UNS contract.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "contract_release": {
+      "default": "ice-contracts-v1.0.0",
+      "pattern": "^ice-contracts-v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "title": "Contract Release",
+      "type": "string"
+    },
+    "edge_session": {
+      "$ref": "#/$defs/SparkplugEdgeSessionContract"
+    },
+    "enterprise_uns": {
+      "$ref": "#/$defs/RetainedUnsTopicContract"
+    }
+  },
+  "required": [
+    "edge_session",
+    "enterprise_uns"
+  ],
+  "title": "SparkplugUnsContract",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aadehamid/industrial-context-engineering/blob/main/config/mappings/sparkplug-uns-contract.schema.json"
+}
