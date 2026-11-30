@@ -101,7 +101,46 @@ def _generalized_refinery_mapping() -> MappingTable:
                         ),
                     ),
                 ],
-            )
+            ),
+            MetricMapping(
+                friendly_name="hcu_reactor_wabt_temp",
+                source_dataset="ppc_refinery_a_ot",
+                drawing_tag="TI-4102",
+                parent_equipment="4B",
+                drawing_provenance="drawing",
+                enterprise="pearland-petroleum",
+                area="area-hcu",
+                production_unit="hcu-4b",
+                equipment_class="reactor",
+                equipment_id="4B",
+                sparkplug_metric_path="4B/reactor_wabt_temp",
+                unit=UneceUnitCode.CEL,
+                source_cadence="60s",
+                interpolation_type=InterpolationType.LINEAR,
+                governance=GovernanceMetadata(
+                    owner="refinery-a-ot",
+                    definition="Hydrocracker 4B reactor WABT temperature in degC.",
+                    lineage="refinery_a_ot_tags#REFA.HCU.TI_4102.PV",
+                ),
+                sites=[
+                    SiteBinding(
+                        site_id="refinery_a",
+                        plc_vendor="opc-ua",
+                        plc_tag="REFA.HCU.TI_4102.PV",
+                        raw_representation="eu_float",
+                        source_unit=UneceUnitCode.CEL,
+                        quality_map=QualityMap(
+                            protocol="opcua",
+                            status_map={
+                                "0x00000000": Quality.GOOD,
+                                "0x40000000": Quality.UNCERTAIN,
+                                "0x80000000": Quality.BAD,
+                                "0x40900000": Quality.STALE,
+                            },
+                        ),
+                    ),
+                ],
+            ),
         ],
     )
 
@@ -267,8 +306,21 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     assert uns_payload["value"] == pytest.approx(14000.0)
     assert uns_payload["unit"] == "KPA"
 
-    # 2. Host goes OFFLINE -> observations buffer; when host returns ONLINE, replay sets
-    #    is_historical=True and MUST NOT overwrite retained current UNS value (14000.0 kPa).
+    # Publish a second metric on device 4B so rebirth must declare BOTH metrics.
+    obs_temp = pipeline.conform(
+        RawSiteObservation(
+            site_id="refinery_a",
+            plc_tag="REFA.HCU.TI_4102.PV",
+            raw_value=385.5,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764460870000,
+        )
+    )
+    assert pub.publish_observation(obs_temp) is True
+
+    # 2. Host goes OFFLINE -> observations buffer; when host returns ONLINE, N3/N4 requires:
+    #    fresh NBIRTH (same bdSeq=0, seq=0) -> DBIRTH (live metrics, is_historical=False) ->
+    #    buffered historical DDATA (is_historical=True, original timestamp), never overwriting UNS.
     pub.publish_host_state(online=False, timestamp_utc_ms=1764460900000)
     obs_buffered = pipeline.conform(
         RawSiteObservation(
@@ -282,24 +334,49 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     assert pub.publish_observation(obs_buffered) is False
     assert pub.buffered_count == 1
 
+    before_reconnect = len(transport.messages)
     pub.publish_host_state(online=True, timestamp_utc_ms=1764460960000)
     assert pub.buffered_count == 0
-    last_ddata = SparkplugEdgeSessionContract.model_validate_json(transport.messages[-1].payload)
-    assert last_ddata.metrics[0].kind == "process"
-    assert last_ddata.metrics[0].is_historical is True
+    reconnect_frames = transport.messages[before_reconnect:]
+    assert [m.topic for m in reconnect_frames] == [
+        "spBv1.0/STATE/ppc-primary-host",
+        "spBv1.0/pearland-petroleum:refinery_a/NBIRTH/hcu-edge-01",
+        "spBv1.0/pearland-petroleum:refinery_a/DBIRTH/hcu-edge-01/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-01/4B",
+    ]
+    flush_nbirth = SparkplugEdgeSessionContract.model_validate_json(reconnect_frames[1].payload)
+    assert flush_nbirth.bd_seq == 0
+    assert flush_nbirth.seq == 0
+    flush_dbirth = SparkplugEdgeSessionContract.model_validate_json(reconnect_frames[2].payload)
+    assert {m.name for m in flush_dbirth.metrics} == {
+        "4B/h2_partial_pressure",
+        "4B/reactor_wabt_temp",
+    }
+    assert all(m.kind == "process" and m.is_historical is False for m in flush_dbirth.metrics)
+    flush_ddata = SparkplugEdgeSessionContract.model_validate_json(reconnect_frames[3].payload)
+    assert flush_ddata.metrics[0].kind == "process"
+    assert flush_ddata.metrics[0].is_historical is True
+    assert flush_ddata.metrics[0].timestamp_utc_ms == 1764460920000
     # Retained UNS still holds 14000.0 kPa (never overwritten by historical store-and-forward).
     assert json.loads(transport.retained_state()[obs_live.uns_topic])["value"] == pytest.approx(
         14000.0
     )
 
-    # 3. In-session NCMD Rebirth keeps bd_seq=0 (matching active session Will NDEATH),
-    #    resets seq=0 on NBIRTH, and re-births device 4B.
+    # 3. In-session NCMD Rebirth keeps bd_seq=0, resets seq=0 on NBIRTH, and re-births device 4B
+    #    with ALL live metrics (pressure and temperature) at is_historical=False (never 95 bar).
     rebirth_msgs = pub.handle_rebirth_command(timestamp_utc_ms=1764461000000)
     assert len(rebirth_msgs) == 2
     assert rebirth_msgs[0].bd_seq == 0
     assert rebirth_msgs[0].seq == 0
     assert rebirth_msgs[1].device_id == "4B"
     assert rebirth_msgs[1].seq == 1
+    assert {m.name for m in rebirth_msgs[1].metrics} == {
+        "4B/h2_partial_pressure",
+        "4B/reactor_wabt_temp",
+    }
+    assert all(m.kind == "process" and m.is_historical is False for m in rebirth_msgs[1].metrics)
+    pressure_birth = next(m for m in rebirth_msgs[1].metrics if m.name == "4B/h2_partial_pressure")
+    assert pressure_birth.timestamp_utc_ms == 1764460860000
 
     # 4. NDEATH closes session 1 with matching bd_seq=0 (seq=None, empty metrics, retain=False).
     ndeath_s1 = pub.death()

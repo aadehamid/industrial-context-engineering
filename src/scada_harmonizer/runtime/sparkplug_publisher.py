@@ -2,10 +2,13 @@
 
 Implements transport-agnostic Sparkplug 3.0.0 TCK session semantics:
 - Primary Host Application `STATE` monitoring (`spBv1.0/STATE/{host_id}`, retained JSON) with
-  store-and-forward buffering while offline (N4).
-- Non-retained `NBIRTH` (`seq=0`, `Node Control/Rebirth`), `DBIRTH`, `DDATA`, and `NDEATH`
-  (`seq=None`, `bdSeq` only) validated against `SparkplugEdgeSessionContract` (N1-N3).
-- `NCMD` `Node Control/Rebirth` rebirth handling (N5).
+  store-and-forward buffering while offline and fresh `NBIRTH` -> `DBIRTH` -> ordered
+  historical `DDATA` flush on OFFLINE->ONLINE transition (N3, N4).
+- Non-retained `NBIRTH` (`seq=0`, `Node Control/Rebirth`), `DBIRTH` (declaring every live metric
+  on each device with `is_historical=False`), `DDATA`, and `NDEATH` (`seq=None`, `bdSeq` only)
+  validated against `SparkplugEdgeSessionContract` (N1-N3).
+- `NCMD` `Node Control/Rebirth` rebirth handling keeping `bdSeq` constant within the active MQTT
+  session and declaring every live device metric (N5).
 - Retained seven-level ISA-95 UNS publication strictly skipping historical store-and-forward
   replays so current retained state is never overwritten by old readings (N19).
 """
@@ -91,7 +94,10 @@ class SparkplugUnsPublisher:
         self._increment_bd_seq_on_next_birth = False
         self._host_online = False
         self._aliases: dict[str, int] = {}
-        self._birthed_devices: dict[str, list[ConformedObservation]] = {}
+        # Latest live (non-historical) observation per (equipment_id, sparkplug_metric_path).
+        self._live_device_metrics: dict[str, dict[str, ConformedObservation]] = {}
+        # Metric paths declared in the most recent DBIRTH per equipment_id.
+        self._declared_device_metrics: dict[str, set[str]] = {}
         self._store_and_forward: list[ConformedObservation] = []
 
     @property
@@ -131,22 +137,36 @@ class SparkplugUnsPublisher:
         return state
 
     def on_host_state(self, state: SparkplugHostStateContract) -> int:
-        """Process Primary Host STATE; flush store-and-forward queue on ONLINE transition."""
+        """Process Primary Host STATE; on OFFLINE->ONLINE emit NBIRTH/DBIRTH then flush (N3/N4)."""
         if state.host_id != self._host_id:
             return 0
         was_online = self._host_online
         self._host_online = state.online
         flushed = 0
-        if state.online and not was_online and self._born and self._store_and_forward:
+        if state.online and not was_online and (self._born or self._store_and_forward):
+            # Charter §14.1 N3/N4: host coming online gets a fresh NBIRTH (same bdSeq, seq=0),
+            # then DBIRTHs declaring every metric, then buffered historical DDATA in order.
+            self.birth(timestamp_utc_ms=state.timestamp)
             queued = list(self._store_and_forward)
             self._store_and_forward.clear()
+
+            # Build per-device birth metric snapshots from live state first, adding any device
+            # metric seen only in the offline buffer (with is_historical=False for birth seeding).
+            birth_plan: dict[str, dict[str, ConformedObservation]] = {
+                dev_id: dict(metrics) for dev_id, metrics in self._live_device_metrics.items()
+            }
+            for obs in queued:
+                dev_map = birth_plan.setdefault(obs.equipment_id, {})
+                if obs.sparkplug_metric_path not in dev_map:
+                    dev_map[obs.sparkplug_metric_path] = obs.model_copy(
+                        update={"is_historical": False}
+                    )
+
+            for dev_id, metrics_map in birth_plan.items():
+                self._emit_dbirth_for_device(dev_id, list(metrics_map.values()))
+
             for obs in queued:
                 historical_obs = obs.model_copy(update={"is_historical": True})
-                if historical_obs.equipment_id not in self._birthed_devices:
-                    self._emit_dbirth(historical_obs)
-                    self._birthed_devices[historical_obs.equipment_id] = [historical_obs]
-                else:
-                    self._birthed_devices[historical_obs.equipment_id].append(historical_obs)
                 self._emit_ddata(historical_obs)
                 flushed += 1
         return flushed
@@ -155,8 +175,8 @@ class SparkplugUnsPublisher:
         """Emit Sparkplug 3.0.0 NBIRTH (seq=0, Node Control/Rebirth, mqtt_retained=False).
 
         Per Sparkplug 3.0.0, `bd_seq` increments only on a new MQTT session (after `death()`),
-        never on an in-session `Node Control/Rebirth`, so `NBIRTH` and `NDEATH` always match
-        within a single MQTT connection session.
+        never on an in-session `Node Control/Rebirth` or Primary Host reconnect, so `NBIRTH`
+        and `NDEATH` always share the same `bdSeq` within a single MQTT connection session.
         """
         if self._increment_bd_seq_on_next_birth:
             self._bd_seq = (self._bd_seq + 1) % 256
@@ -182,7 +202,7 @@ class SparkplugUnsPublisher:
             retain=nbirth.mqtt_retained,
         )
         self._born = True
-        self._birthed_devices.clear()
+        self._declared_device_metrics.clear()
         return nbirth
 
     def publish_observation(self, obs: ConformedObservation) -> bool:
@@ -196,18 +216,25 @@ class SparkplugUnsPublisher:
                 f"observation ({obs.enterprise}:{obs.site}) does not match edge node "
                 f"({self._enterprise}:{self._site})"
             )
-        if not self._born:
-            self.birth(timestamp_utc_ms=obs.timestamp_utc_ms)
-
         if not self._host_online:
             self._store_and_forward.append(obs)
             return False
 
-        if obs.equipment_id not in self._birthed_devices:
-            self._emit_dbirth(obs)
-            self._birthed_devices[obs.equipment_id] = [obs]
-        else:
-            self._birthed_devices[obs.equipment_id].append(obs)
+        if not self._born:
+            self.birth(timestamp_utc_ms=obs.timestamp_utc_ms)
+
+        if not obs.is_historical:
+            dev_live = self._live_device_metrics.setdefault(obs.equipment_id, {})
+            dev_live[obs.sparkplug_metric_path] = obs
+
+        declared = self._declared_device_metrics.get(obs.equipment_id, set())
+        if obs.sparkplug_metric_path not in declared:
+            birth_metrics = dict(self._live_device_metrics.get(obs.equipment_id, {}))
+            if obs.sparkplug_metric_path not in birth_metrics:
+                birth_metrics[obs.sparkplug_metric_path] = obs.model_copy(
+                    update={"is_historical": False}
+                )
+            self._emit_dbirth_for_device(obs.equipment_id, list(birth_metrics.values()))
 
         self._emit_ddata(obs)
         if not obs.is_historical:
@@ -217,15 +244,17 @@ class SparkplugUnsPublisher:
     def handle_rebirth_command(
         self, *, timestamp_utc_ms: int
     ) -> list[SparkplugEdgeSessionContract]:
-        """Handle NCMD Node Control/Rebirth by re-emitting fresh NBIRTH and DBIRTHs (N5)."""
-        prior_devices = {dev: list(items) for dev, items in self._birthed_devices.items()}
+        """Handle NCMD Node Control/Rebirth: emit NBIRTH and DBIRTHs for all live metrics (N5)."""
         emitted: list[SparkplugEdgeSessionContract] = [
             self.birth(timestamp_utc_ms=timestamp_utc_ms)
         ]
-        for dev_id, items in prior_devices.items():
-            latest = items[-1]
-            emitted.append(self._emit_dbirth(latest))
-            self._birthed_devices[dev_id] = [latest]
+        for dev_id, metrics_map in self._live_device_metrics.items():
+            if not metrics_map:
+                continue
+            live_metrics = [
+                obs.model_copy(update={"is_historical": False}) for obs in metrics_map.values()
+            ]
+            emitted.append(self._emit_dbirth_for_device(dev_id, live_metrics))
         return emitted
 
     def death(self) -> SparkplugEdgeSessionContract:
@@ -246,7 +275,7 @@ class SparkplugUnsPublisher:
         )
         self._born = False
         self._increment_bd_seq_on_next_birth = True
-        self._birthed_devices.clear()
+        self._declared_device_metrics.clear()
         return ndeath
 
     def _to_process_metric(self, obs: ConformedObservation) -> SparkplugMetricContract:
@@ -261,15 +290,17 @@ class SparkplugUnsPublisher:
             timestamp_utc_ms=obs.timestamp_utc_ms,
         )
 
-    def _emit_dbirth(self, obs: ConformedObservation) -> SparkplugEdgeSessionContract:
+    def _emit_dbirth_for_device(
+        self, device_id: str, observations: list[ConformedObservation]
+    ) -> SparkplugEdgeSessionContract:
         dbirth = SparkplugEdgeSessionContract(
             group_id=self._group_id,
             edge_node_id=self._edge_node_id,
-            device_id=obs.equipment_id,
+            device_id=device_id,
             msg_type=SparkplugMessageType.DBIRTH,
             bd_seq=self._bd_seq,
             seq=self._next_seq(),
-            metrics=[self._to_process_metric(obs)],
+            metrics=[self._to_process_metric(obs) for obs in observations],
         )
         self._transport.publish(
             dbirth.topic,
@@ -277,6 +308,9 @@ class SparkplugUnsPublisher:
             qos=0,
             retain=dbirth.mqtt_retained,
         )
+        self._declared_device_metrics[device_id] = {
+            obs.sparkplug_metric_path for obs in observations
+        }
         return dbirth
 
     def _emit_ddata(self, obs: ConformedObservation) -> SparkplugEdgeSessionContract:
