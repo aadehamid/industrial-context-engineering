@@ -229,13 +229,11 @@ span (Downs & Vogel 1993 high shutdown limit; R2 warehouse min/max check not yet
 | Governance | owner / definition / lineage on the metric (catalog, not a comment) |
 | Out of this slice | lots / work-order / material IDs (Phase 5); machine-stream PVs (already EU; later rows); R2 melt client |
 
-**First-PR files (keep it small):**
+**Shipped in the first mapping PR (`mapping-contracts-v1.0.0`):**
 
-1. `config/mappings/` YAML — one metric, four `site` bindings.
-2. Pydantic models under `src/scada_harmonizer/datagen/plc_mapping/` (that layer’s first real code; replace the README-only stub).
-3. `tests/test_phase0_mapping.py` — load YAML, validate, four sites, §14 columns present, join key equals CSV `PT-101` → `xmeas_7`. No network.
-
-Cadence: explain → align (locks above are the align) → build piece by piece → `uv run pytest` → prune. Learning-first: show the YAML as data before any helper that hides it.
+1. `config/mappings/unit100_pt101.yaml`, `config/mappings/units.yaml`, and exported `config/mappings/mapping-table.schema.json`.
+2. Pydantic v2 models (`MappingTable`, `MetricMapping`, `SiteBinding`, `LinearScale`, `QualityMap`, `UnitsTable`, `scale_linear`) under `src/scada_harmonizer/datagen/plc_mapping/models.py`.
+3. `tests/test_phase0_mapping.py` validating YAML, all four sites, §14 columns, `units.yaml`, CSV `PT-101` → `xmeas_7` join parity, and exported JSON Schema sync with no network calls.
 
 ### P&ID drawing lap — pickup when Hamid says so (not the default next)
 
