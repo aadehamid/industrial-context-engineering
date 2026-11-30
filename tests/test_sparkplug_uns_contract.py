@@ -32,6 +32,7 @@ ICE_MANIFEST = REPO_ROOT / "config" / "mappings" / "ice-contract-manifest.json"
 
 def _sample_metric(alias: int = 1, name: str = "R-101/Pressure") -> SparkplugMetricContract:
     return SparkplugMetricContract(
+        kind="process",
         name=name,
         alias=alias,
         datatype=SparkplugDataType.DOUBLE,
@@ -43,7 +44,7 @@ def _sample_metric(alias: int = 1, name: str = "R-101/Pressure") -> SparkplugMet
 
 
 def _rebirth_metric() -> SparkplugControlMetricContract:
-    return SparkplugControlMetricContract(timestamp_utc_ms=1764460800000)
+    return SparkplugControlMetricContract(kind="control", timestamp_utc_ms=1764460800000)
 
 
 def test_sparkplug_uns_contract_formats_host_state_edge_and_enterprise_topics() -> None:
@@ -81,6 +82,22 @@ def test_sparkplug_uns_contract_formats_host_state_edge_and_enterprise_topics() 
     assert contract.edge_session.topic == "spBv1.0/enterprise-a:site-1/DDATA/unit-100-edge/R-101"
     expected_uns = "enterprise-a/site-1/area-1/unit-100/reactor/R-101/pressure"
     assert contract.enterprise_uns.topic == expected_uns
+
+    # Charter §14.1 N1: edge_session.group_id must equal "{enterprise}:{site}".
+    with pytest.raises(ValidationError):
+        SparkplugUnsContract(
+            primary_host_state=contract.primary_host_state,
+            edge_session=contract.edge_session,
+            enterprise_uns=RetainedUnsTopicContract(
+                enterprise="other-co",
+                site="site-9",
+                area="area-1",
+                production_unit="unit-100",
+                equipment_class="reactor",
+                equipment_id="R-101",
+                metric="pressure",
+            ),
+        )
 
 
 def test_sparkplug_operational_messages_forbid_mqtt_retained_flag() -> None:
@@ -283,6 +300,10 @@ def test_sparkplug_edge_session_rejects_duplicate_metric_aliases_and_bad_seq() -
 def test_committed_sparkplug_schema_matches_pydantic_export() -> None:
     committed = json.loads(SPARKPLUG_SCHEMA.read_text(encoding="utf-8"))
     assert committed == sparkplug_uns_json_schema()
+    edge_def = committed["$defs"]["SparkplugEdgeSessionContract"]
+    assert len(edge_def["allOf"]) == 5
+    for metric_def in ("SparkplugMetricContract", "SparkplugControlMetricContract"):
+        assert "kind" in committed["$defs"][metric_def]["required"]
 
 
 def test_committed_ice_contract_manifest_matches_fresh_sha256_build() -> None:

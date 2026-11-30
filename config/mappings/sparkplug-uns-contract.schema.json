@@ -81,7 +81,6 @@
       "properties": {
         "kind": {
           "const": "control",
-          "default": "control",
           "title": "Kind",
           "type": "string"
         },
@@ -122,6 +121,7 @@
         }
       },
       "required": [
+        "kind",
         "timestamp_utc_ms"
       ],
       "title": "SparkplugControlMetricContract",
@@ -238,7 +238,171 @@
         "bd_seq"
       ],
       "title": "SparkplugEdgeSessionContract",
-      "type": "object"
+      "type": "object",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "enum": [
+                  "DBIRTH",
+                  "DDEATH",
+                  "DDATA",
+                  "DCMD"
+                ]
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "device_id",
+              "seq"
+            ],
+            "properties": {
+              "device_id": {
+                "type": "string",
+                "pattern": "^[^/+#\\s]+$"
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "enum": [
+                  "NBIRTH",
+                  "NDEATH",
+                  "NDATA",
+                  "NCMD"
+                ]
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "device_id": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "const": "NDEATH"
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "seq": {
+                "type": "null"
+              },
+              "metrics": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "const": "NBIRTH"
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "seq",
+              "metrics"
+            ],
+            "properties": {
+              "seq": {
+                "const": 0
+              },
+              "metrics": {
+                "type": "array",
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "name",
+                    "datatype"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "control"
+                    },
+                    "name": {
+                      "const": "Node Control/Rebirth"
+                    },
+                    "datatype": {
+                      "const": "Boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "enum": [
+                  "DBIRTH",
+                  "NDATA",
+                  "DDATA",
+                  "NCMD",
+                  "DCMD"
+                ]
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "seq",
+              "metrics"
+            ],
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "metrics": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
     },
     "SparkplugHostStateContract": {
       "additionalProperties": false,
@@ -300,7 +464,6 @@
       "properties": {
         "kind": {
           "const": "process",
-          "default": "process",
           "title": "Kind",
           "type": "string"
         },
@@ -335,6 +498,7 @@
         }
       },
       "required": [
+        "kind",
         "name",
         "alias",
         "datatype",

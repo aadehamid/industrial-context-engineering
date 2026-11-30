@@ -92,7 +92,7 @@ class SparkplugMetricContract(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["process"] = "process"
+    kind: Literal["process"]
     name: str = Field(min_length=1)
     alias: int = Field(ge=1)
     datatype: SparkplugDataType
@@ -107,7 +107,7 @@ class SparkplugControlMetricContract(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["control"] = "control"
+    kind: Literal["control"]
     name: Literal["Node Control/Rebirth"] = "Node Control/Rebirth"
     alias: int | None = Field(default=None, ge=1)
     datatype: Literal[SparkplugDataType.BOOLEAN] = SparkplugDataType.BOOLEAN
@@ -260,6 +260,16 @@ class SparkplugUnsContract(BaseModel):
     edge_session: SparkplugEdgeSessionContract
     enterprise_uns: RetainedUnsTopicContract
 
+    @model_validator(mode="after")
+    def _validate_enterprise_site_binding(self) -> SparkplugUnsContract:
+        expected_group_id = f"{self.enterprise_uns.enterprise}:{self.enterprise_uns.site}"
+        if self.edge_session.group_id != expected_group_id:
+            raise ValueError(
+                f"edge_session.group_id ({self.edge_session.group_id!r}) must equal "
+                f"{expected_group_id!r} (charter §14.1 N1)"
+            )
+        return self
+
 
 class PinnedContractArtifact(BaseModel):
     """One SHA-256-pinned reusable contract artifact in the ICE contract release manifest."""
@@ -293,6 +303,83 @@ def sparkplug_uns_json_schema() -> dict[str, Any]:
         "https://github.com/aadehamid/industrial-context-engineering/blob/main/"
         "config/mappings/sparkplug-uns-contract.schema.json"
     )
+    # Encode Sparkplug 3.0.0 TCK msg_type invariants directly in Draft 2020-12 JSON Schema
+    # so standalone JSON Schema validators enforce the same rules as contracts.py.
+    edge_def = schema["$defs"]["SparkplugEdgeSessionContract"]
+    edge_def["allOf"] = [
+        {
+            "if": {
+                "properties": {"msg_type": {"enum": ["DBIRTH", "DDEATH", "DDATA", "DCMD"]}},
+                "required": ["msg_type"],
+            },
+            "then": {
+                "required": ["device_id", "seq"],
+                "properties": {
+                    "device_id": {"type": "string", "pattern": TOPIC_SEGMENT_PATTERN},
+                    "seq": {"type": "integer", "minimum": 0, "maximum": 255},
+                },
+            },
+        },
+        {
+            "if": {
+                "properties": {"msg_type": {"enum": ["NBIRTH", "NDEATH", "NDATA", "NCMD"]}},
+                "required": ["msg_type"],
+            },
+            "then": {
+                "properties": {"device_id": {"type": "null"}},
+            },
+        },
+        {
+            "if": {
+                "properties": {"msg_type": {"const": "NDEATH"}},
+                "required": ["msg_type"],
+            },
+            "then": {
+                "properties": {
+                    "seq": {"type": "null"},
+                    "metrics": {"type": "array", "maxItems": 0},
+                },
+            },
+        },
+        {
+            "if": {
+                "properties": {"msg_type": {"const": "NBIRTH"}},
+                "required": ["msg_type"],
+            },
+            "then": {
+                "required": ["seq", "metrics"],
+                "properties": {
+                    "seq": {"const": 0},
+                    "metrics": {
+                        "type": "array",
+                        "minItems": 1,
+                        "contains": {
+                            "type": "object",
+                            "required": ["kind", "name", "datatype"],
+                            "properties": {
+                                "kind": {"const": "control"},
+                                "name": {"const": "Node Control/Rebirth"},
+                                "datatype": {"const": "Boolean"},
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        {
+            "if": {
+                "properties": {"msg_type": {"enum": ["DBIRTH", "NDATA", "DDATA", "NCMD", "DCMD"]}},
+                "required": ["msg_type"],
+            },
+            "then": {
+                "required": ["seq", "metrics"],
+                "properties": {
+                    "seq": {"type": "integer", "minimum": 0, "maximum": 255},
+                    "metrics": {"type": "array", "minItems": 1},
+                },
+            },
+        },
+    ]
     return schema
 
 
