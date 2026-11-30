@@ -8,6 +8,18 @@ spans name the original checkout; Markdown links provide current navigation.
 Use the [path map](../DOCUMENT_PATHS.md) to find relocated files. Current status
 and the next build slice are in [HANDOFF.md](../../HANDOFF.md).
 
+### 2026-11-30: Phase 0 mapping-table spine contract (`mapping-contracts-v1.0.0`)
+
+Implemented the locked first mapping-table slice from `HANDOFF.md` §3 (`xmeas_7` /
+drawing `PT-101` on `R-101`, Sparkplug `R-101/Pressure`, across Beaumont `N7:20`
+raw counts `6208..31208`, Geismar `DB1.DBD24`, Rotterdam `PT101_PV`, and Corpus
+Christi `UNIT100.PT101.PV`). Added Pydantic v2 contract models and `scale_linear`
+under `src/scada_harmonizer/datagen/plc_mapping/models.py`, committed
+`config/mappings/unit100_pt101.yaml` and the exported Draft 2020-12 schema
+`config/mappings/mapping-table.schema.json`, added five unit tests in
+`tests/test_phase0_mapping.py`, and kept Sparkplug B UNS publication out of this
+slice per the owner lock.
+
 ### This session (2026-10-07 → 2026-10-08): the note below, rewritten so it can be true
 
 Hamid asked for the open pull requests to be fixed, and that is the note below: #47, #48 and #51

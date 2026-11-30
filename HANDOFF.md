@@ -1,18 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-11-27 UTC (repository renamed from `scada_harmonization`
-to `industrial-context-engineering`; companion repository renamed from
-`Engineering_Drawing_to_Graph` to `engineering-drawing-intelligence`; superseded
-PR #59 closed; PPC baseline and canonical world-model boundary through `ADR-0040`–`0056` recorded in
-[README.md](README.md#relationship-to-pearland-petroleum-corporation-ppc),
-[LSC-003](docs/LSC-003_Synthetic_Data_Generation_Strategy.md),
-[LSC-REF-001](docs/LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md), and
-[LSC-REG-002](docs/LSC-REG-002_Source_and_Integration_Register.md); Python
-package `src/scada_harmonizer/`, R2 prefix `lagos-chem-l0/`, and Eraser
-workspace `scada_harmonization` remain unchanged; prior merged baseline PRs
-#62–#69 stand; mapping-table spine remains the next build slice; run
-`scripts/facts.py main` for the tip)
+**Last updated:** 2026-11-30 UTC (Phase 0 mapping-table spine first slice landed: `config/mappings/unit100_pt101.yaml`, exported JSON Schema `config/mappings/mapping-table.schema.json`, Pydantic v2 models in `src/scada_harmonizer/datagen/plc_mapping/models.py`, and `tests/test_phase0_mapping.py` covering `xmeas_7` / `PT-101` across all four sites with charter §14 columns; Sparkplug B UNS publication contract stays held pending owner approval; run `scripts/facts.py main` for the tip)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -124,12 +113,13 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | R2 `lagos-chem-l0` wide Parquet, zstd, melt-on-read. 17 objects listed 2026-08-20 |
 | R2 object I/O | Works from Cursor Cloud env secrets (`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`). No package reader yet. Do not write warehouse objects. |
-| Tests | **172 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
+| Tests | **177 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` |
+| Phase 0 mapping spine | `config/mappings/unit100_pt101.yaml`, `config/mappings/mapping-table.schema.json`, `datagen/plc_mapping/models.py` (`mapping-contracts-v1.0.0`, `xmeas_7` / `PT-101` × 4 sites) |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |
 | Goldens | TEP `f5b9d1cf…e6d33516` (do not change); machine stream `84b9f088…2159f0` |
 | Unit 100 L0 join | Rev B PDF + 59-row CSV. **Done for ingestion.** Extra pages + DEXPI are other tracks (§2.1) |
-| Not in repo | mapping-table YAML; DEXPI / `book.py`; Phase 2+ services; Marimo notebooks; R2 melt client |
+| Not in repo | remaining 58 mapping rows; Sparkplug B UNS contract; DEXPI / `book.py`; Phase 2+ services; Marimo notebooks; R2 melt client |
 | Open PRs | Run `gh pr list --state open`. Not listed here, for the same reason |
 | Walkthrough | **parallel, not a build gate.** §0.1 done; Hamid resumes §0.2 Purdue |
 

@@ -1,0 +1,86 @@
+schema_version: "1.0.0"
+contract_release: "mapping-contracts-v1.0.0"
+metrics:
+  - friendly_name: xmeas_7
+    source_dataset: tep
+    drawing_tag: PT-101
+    parent_equipment: R-101
+    drawing_provenance: reconstructed
+    enterprise: lagos-chem
+    area: area-1
+    production_unit: unit-100
+    equipment_class: reactor
+    equipment_id: R-101
+    sparkplug_metric_path: R-101/Pressure
+    unit: KPA
+    source_cadence_seconds: 180
+    interpolation_type: linear
+    governance:
+      owner: ot-harmonization-steward
+      definition: >-
+        Reactor R-101 pressure measurement (TEP xmeas_7, P&ID PT-101) reported in kPa
+        at native 180-second TEP sample cadence.
+      lineage: >-
+        R2 lagos-chem-l0 wide Parquet (xmeas_7) -> tag_schedule.csv (PT-101, R-101)
+        -> site PLC tag binding -> Sparkplug metric R-101/Pressure.
+    sites:
+      - site_id: beaumont
+        plc_vendor: allen-bradley-modbus
+        plc_tag: "N7:20"
+        raw_representation: raw_counts
+        scale:
+          raw_min: 6208.0
+          raw_max: 31208.0
+          eu_min: 0.0
+          eu_max: 3000.0
+          span_source: >-
+            Literature transmitter span from Downs & Vogel (1993) TEP benchmark
+            (base-case reactor pressure 2705.0 kPa, high shutdown limit 3000.0 kPa);
+            not a measured warehouse min/max bound.
+        quality_map:
+          protocol: modbus-comms-inferred
+          default_clean: Good
+          status_map:
+            "0": Good
+            "1": Uncertain
+            "2": Bad
+            "3": Stale
+      - site_id: geismar
+        plc_vendor: siemens-s7-opcua
+        plc_tag: DB1.DBD24
+        raw_representation: eu_float
+        scale: null
+        quality_map:
+          protocol: opc-ua-statuscode
+          default_clean: Good
+          status_map:
+            "0x00000000": Good
+            "0x40000000": Uncertain
+            "0x80000000": Bad
+            "0x803B0000": Stale
+      - site_id: rotterdam
+        plc_vendor: ignition-edge
+        plc_tag: PT101_PV
+        raw_representation: eu_float
+        scale: null
+        quality_map:
+          protocol: sparkplug-quality-property
+          default_clean: Good
+          status_map:
+            "192": Good
+            "64": Uncertain
+            "0": Bad
+            "500": Stale
+      - site_id: corpus_christi
+        plc_vendor: cygnet-scada
+        plc_tag: UNIT100.PT101.PV
+        raw_representation: eu_float
+        scale: null
+        quality_map:
+          protocol: cygnet-point-status
+          default_clean: Good
+          status_map:
+            GOOD: Good
+            SUSPECT: Uncertain
+            BAD: Bad
+            STALE: Stale
