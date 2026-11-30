@@ -477,8 +477,9 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     assert cold_rebirth[1].device_id == "4B"
     assert cold_rebirth[1].metrics[0].timestamp_utc_ms == 1764462060000
 
-    # 7. Pre-flagged historical backfill buffered while offline is declared on DBIRTH and flushed
-    #    as historical DDATA, but must NEVER seed retained UNS or persist into live NCMD rebirths.
+    # 7. Pre-flagged historical backfill buffered while offline is declared on DBIRTH with
+    #    is_historical=True (never promoted to current state per N2/N9), flushed as historical
+    #    DDATA, omitted from retained UNS, and excluded from live NCMD rebirths.
     backfill_transport = RecordingMqttTransport()
     backfill_pub = SparkplugUnsPublisher(
         enterprise="pearland-petroleum",
@@ -487,7 +488,7 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
         host_id="ppc-primary-host",
         transport=backfill_transport,
     )
-    backfill_obs = pipeline.conform(
+    backfill_obs_1 = pipeline.conform(
         RawSiteObservation(
             site_id="refinery_a",
             plc_tag="REFA.HCU.PI_4103.PV",
@@ -497,15 +498,62 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
             is_historical=True,
         )
     )
-    assert backfill_pub.publish_observation(backfill_obs) is False
+    backfill_obs_2 = pipeline.conform(
+        RawSiteObservation(
+            site_id="refinery_a",
+            plc_tag="REFA.HCU.PI_4103.PV",
+            raw_value=91.0,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764400060000,
+            is_historical=True,
+        )
+    )
+    assert backfill_pub.publish_observation(backfill_obs_1) is False
+    assert backfill_pub.publish_observation(backfill_obs_2) is False
     backfill_pub.publish_host_state(online=True, timestamp_utc_ms=1764462300000)
     assert [m.topic for m in backfill_transport.messages] == [
         "spBv1.0/STATE/ppc-primary-host",
         "spBv1.0/pearland-petroleum:refinery_a/NBIRTH/hcu-edge-backfill",
         "spBv1.0/pearland-petroleum:refinery_a/DBIRTH/hcu-edge-backfill/4B",
         "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-backfill/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-backfill/4B",
     ]
-    assert backfill_obs.uns_topic not in backfill_transport.retained_state()
+    backfill_dbirth = SparkplugEdgeSessionContract.model_validate_json(
+        backfill_transport.messages[2].payload
+    )
+    assert backfill_dbirth.metrics[0].kind == "process"
+    assert backfill_dbirth.metrics[0].is_historical is True
+    assert backfill_dbirth.metrics[0].timestamp_utc_ms == 1764400060000
+    assert backfill_obs_1.uns_topic not in backfill_transport.retained_state()
     backfill_rebirth = backfill_pub.handle_rebirth_command(timestamp_utc_ms=1764462400000)
     assert len(backfill_rebirth) == 1
     assert backfill_rebirth[0].msg_type.value == "NBIRTH"
+
+    # Online historical backfill for an undeclared metric on an already-born device emits DDEATH
+    # then DBIRTH keeping is_historical=True on the backfill metric while live metrics stay False.
+    before_online_backfill = len(cold_transport.messages)
+    online_backfill_temp = pipeline.conform(
+        RawSiteObservation(
+            site_id="refinery_a",
+            plc_tag="REFA.HCU.TI_4102.PV",
+            raw_value=360.0,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764400120000,
+            is_historical=True,
+        )
+    )
+    assert cold_pub.publish_observation(online_backfill_temp) is True
+    online_bf_frames = cold_transport.messages[before_online_backfill:]
+    assert [m.topic for m in online_bf_frames] == [
+        "spBv1.0/pearland-petroleum:refinery_a/DDEATH/hcu-edge-cold/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DBIRTH/hcu-edge-cold/4B",
+        "spBv1.0/pearland-petroleum:refinery_a/DDATA/hcu-edge-cold/4B",
+    ]
+    online_bf_dbirth = SparkplugEdgeSessionContract.model_validate_json(online_bf_frames[1].payload)
+    by_name = {m.name: m for m in online_bf_dbirth.metrics if m.kind == "process"}
+    assert by_name["4B/h2_partial_pressure"].is_historical is False
+    assert by_name["4B/reactor_wabt_temp"].is_historical is True
+    assert online_backfill_temp.uns_topic not in cold_transport.retained_state()
+    post_bf_rebirth = cold_pub.handle_rebirth_command(timestamp_utc_ms=1764462500000)
+    assert len(post_bf_rebirth) == 2
+    assert {m.name for m in post_bf_rebirth[1].metrics} == {"4B/h2_partial_pressure"}

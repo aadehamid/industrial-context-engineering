@@ -182,10 +182,13 @@ class SparkplugUnsPublisher:
             }
             for obs in queued:
                 dev_plan = birth_plan.setdefault(obs.equipment_id, {})
-                if obs.sparkplug_metric_path not in dev_plan:
-                    dev_plan[obs.sparkplug_metric_path] = obs.model_copy(
-                        update={"is_historical": False}
-                    )
+                existing = dev_plan.get(obs.sparkplug_metric_path)
+                if existing is None or (
+                    existing.is_historical and obs.timestamp_utc_ms >= existing.timestamp_utc_ms
+                ):
+                    # Preserve obs.is_historical=True for backfill-only metrics so DBIRTH declares
+                    # the metric without promoting historical backfill to current state (N2/N9).
+                    dev_plan[obs.sparkplug_metric_path] = obs
 
             for dev_id, metrics_map in birth_plan.items():
                 if metrics_map:
@@ -264,9 +267,9 @@ class SparkplugUnsPublisher:
                 self._emit_ddeath_for_device(obs.equipment_id)
             birth_metrics = dict(self._live_device_metrics.get(obs.equipment_id, {}))
             if obs.sparkplug_metric_path not in birth_metrics:
-                birth_metrics[obs.sparkplug_metric_path] = obs.model_copy(
-                    update={"is_historical": False}
-                )
+                # Preserve obs.is_historical (True for backfill) so DBIRTH declares the metric
+                # without promoting historical backfill to current state (N2/N9).
+                birth_metrics[obs.sparkplug_metric_path] = obs
             self._emit_dbirth_for_device(obs.equipment_id, list(birth_metrics.values()))
 
         self._emit_ddata(obs)
