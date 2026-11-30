@@ -15,10 +15,10 @@ drawing `PT-101` on `R-101`, Sparkplug `R-101/Pressure`, across Beaumont `N7:20`
 raw counts `6208..31208`, Geismar `DB1.DBD24`, Rotterdam `PT101_PV`, and Corpus
 Christi `UNIT100.PT101.PV`). Added Pydantic v2 contract models and `scale_linear`
 under `src/scada_harmonizer/datagen/plc_mapping/models.py`, committed
-`config/mappings/unit100_pt101.yaml` and the exported Draft 2020-12 schema
-`config/mappings/mapping-table.schema.json`, added five unit tests in
-`tests/test_phase0_mapping.py`, and kept Sparkplug B UNS publication out of this
-slice per the owner lock.
+`config/mappings/unit100_pt101.yaml`, `config/mappings/units.yaml`, and the exported
+Draft 2020-12 schema `config/mappings/mapping-table.schema.json`, added seven unit
+tests in `tests/test_phase0_mapping.py`, and kept Sparkplug B UNS publication out of
+this slice per the owner lock.
 
 ### This session (2026-10-07 → 2026-10-08): the note below, rewritten so it can be true
 
