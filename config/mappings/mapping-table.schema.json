@@ -136,10 +136,10 @@
         "unit": {
           "$ref": "#/$defs/UneceUnitCode"
         },
-        "source_cadence_seconds": {
-          "exclusiveMinimum": 0,
-          "title": "Source Cadence Seconds",
-          "type": "integer"
+        "source_cadence": {
+          "pattern": "^[1-9][0-9]*s$",
+          "title": "Source Cadence",
+          "type": "string"
         },
         "interpolation_type": {
           "$ref": "#/$defs/InterpolationType"
@@ -169,7 +169,7 @@
         "equipment_id",
         "sparkplug_metric_path",
         "unit",
-        "source_cadence_seconds",
+        "source_cadence",
         "interpolation_type",
         "governance",
         "sites"

@@ -7,19 +7,19 @@ metrics:
     parent_equipment: R-101
     drawing_provenance: reconstructed
     enterprise: lagos-chem
-    area: area-1
+    area: area-1  # placeholder stub: no source drawing assigns an ISA-95 area name yet
     production_unit: unit-100
     equipment_class: reactor
     equipment_id: R-101
     sparkplug_metric_path: R-101/Pressure
     unit: KPA
-    source_cadence_seconds: 180
+    source_cadence: 180s
     interpolation_type: linear
     governance:
-      owner: ot-harmonization-steward
+      owner: ot-harmonization-steward  # placeholder stub role pending owner assignment
       definition: >-
-        Reactor R-101 pressure measurement (TEP xmeas_7, P&ID PT-101) reported in kPa
-        at native 180-second TEP sample cadence.
+        Reactor R-101 pressure measurement (TEP xmeas_7, P&ID PT-101) reported in
+        kPa gauge at native 180-second TEP sample cadence.
       lineage: >-
         R2 lagos-chem-l0 wide Parquet (xmeas_7) -> tag_schedule.csv (PT-101, R-101)
         -> site PLC tag binding -> Sparkplug metric R-101/Pressure.
@@ -34,12 +34,14 @@ metrics:
           eu_min: 0.0
           eu_max: 3000.0
           span_source: >-
-            Literature transmitter span from Downs & Vogel (1993) TEP benchmark
-            (base-case reactor pressure 2705.0 kPa, high shutdown limit 3000.0 kPa);
-            not a measured warehouse min/max bound.
+            Span chosen for this project (pending owner confirmation): 0.0 to the
+            Downs & Vogel (1993) high shutdown limit of 3000.0 kPa gauge (base case
+            2705.0 kPa gauge). Not a vendor datasheet range; R2 warehouse min/max
+            check was not run in this offline PR.
         quality_map:
           protocol: modbus-comms-inferred
           default_clean: Good
+          # Stub map (charter §14 N10): Modbus carries no native quality flag; codes 0-3 are comms-inferred.
           status_map:
             "0": Good
             "1": Uncertain
@@ -53,11 +55,14 @@ metrics:
         quality_map:
           protocol: opc-ua-statuscode
           default_clean: Good
+          # OPC UA has no native "Stale" StatusCode; map UncertainLastUsableValue (0x40900000)
+          # and BadNoCommunication (0x80310000) to canonical Stale per charter §14 N10.
           status_map:
             "0x00000000": Good
             "0x40000000": Uncertain
             "0x80000000": Bad
-            "0x803B0000": Stale
+            "0x40900000": Stale
+            "0x80310000": Stale
       - site_id: rotterdam
         plc_vendor: ignition-edge
         plc_tag: PT101_PV

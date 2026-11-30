@@ -2,13 +2,15 @@
 
 Implements charter §6 (friendly L0 variable -> site PLC tag -> Sparkplug metric and
 ISA-95 asset path) together with the §14 columns locked before Phase 0 freezes:
-source_cadence_seconds (N8), per-site quality_map (N10), interpolation_type (N11),
-raw-to-EU linear scaling (N17), UNECE Rec 20 unit codes (N18), and ISA-95 continuous
-production-unit hierarchy (N19).
+source_cadence (N8), per-site quality_map (N10), interpolation_type (N11),
+raw-to-EU linear scaling (N17), UNECE Rec 20 unit codes and units table (N18),
+and ISA-95 continuous production-unit hierarchy (N19).
 """
 
 from __future__ import annotations
 
+import argparse
+import json
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
@@ -32,6 +34,36 @@ class UneceUnitCode(StrEnum):
     """Canonical UNECE Rec 20 unit codes (charter §14 N18)."""
 
     KPA = "KPA"
+
+
+class UnitDefinition(BaseModel):
+    """One row of the UNECE Rec 20 units dimension table (charter §14 N18)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: UneceUnitCode
+    display_symbol: str = Field(min_length=1)
+    dimension: str = Field(min_length=1)
+    canonical_unit: UneceUnitCode
+    conversion_to_canonical: float = Field(gt=0.0)
+    notes: str = Field(default="")
+
+
+class UnitsTable(BaseModel):
+    """Phase 0 UNECE Rec 20 units dimension table YAML contract (charter §14 N18)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal["1.0.0"]
+    standard: Literal["UNECE-Rec-20"]
+    units: list[UnitDefinition] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_unique_codes(self) -> UnitsTable:
+        codes = [unit.code for unit in self.units]
+        if len(codes) != len(set(codes)):
+            raise ValueError("unit code must be unique within a UnitsTable")
+        return self
 
 
 class LinearScale(BaseModel):
@@ -112,10 +144,14 @@ class MetricMapping(BaseModel):
     sparkplug_metric_path: str = Field(min_length=1)
 
     unit: UneceUnitCode
-    source_cadence_seconds: int = Field(gt=0)
+    source_cadence: str = Field(pattern=r"^[1-9][0-9]*s$")
     interpolation_type: InterpolationType
     governance: GovernanceMetadata
     sites: list[SiteBinding] = Field(min_length=1)
+
+    @property
+    def source_cadence_seconds(self) -> int:
+        return int(self.source_cadence[:-1])
 
     @model_validator(mode="after")
     def _validate_unique_sites(self) -> MetricMapping:
@@ -156,6 +192,14 @@ def load_mapping_yaml(path: Path) -> MappingTable:
     return MappingTable.model_validate(raw)
 
 
+def load_units_yaml(path: Path) -> UnitsTable:
+    """Load and validate the Phase 0 UNECE Rec 20 units dimension YAML."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"units YAML at {path} must decode to a top-level mapping")
+    return UnitsTable.model_validate(raw)
+
+
 def mapping_json_schema() -> dict[str, Any]:
     """Return the canonical JSON Schema representation of MappingTable."""
     schema = MappingTable.model_json_schema()
@@ -165,3 +209,28 @@ def mapping_json_schema() -> dict[str, Any]:
         "config/mappings/mapping-table.schema.json"
     )
     return schema
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Export the canonical JSON Schema for ICE MappingTable."
+    )
+    parser.add_argument(
+        "--write-schema",
+        nargs="?",
+        const=Path("config/mappings/mapping-table.schema.json"),
+        default=Path("config/mappings/mapping-table.schema.json"),
+        type=Path,
+        help="Destination path for mapping-table.schema.json.",
+    )
+    args = parser.parse_args(argv)
+    args.write_schema.write_text(
+        json.dumps(mapping_json_schema(), indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(f"Wrote {args.write_schema}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

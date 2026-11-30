@@ -10,7 +10,10 @@ from scada_harmonizer.datagen.plc_mapping.models import (
     QualityMap,
     SiteBinding,
     UneceUnitCode,
+    UnitDefinition,
+    UnitsTable,
     load_mapping_yaml,
+    load_units_yaml,
     mapping_json_schema,
     scale_linear,
 )
@@ -25,7 +28,10 @@ __all__ = [
     "QualityMap",
     "SiteBinding",
     "UneceUnitCode",
+    "UnitDefinition",
+    "UnitsTable",
     "load_mapping_yaml",
+    "load_units_yaml",
     "mapping_json_schema",
     "scale_linear",
 ]
