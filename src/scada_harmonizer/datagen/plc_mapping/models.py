@@ -18,9 +18,11 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from scada_harmonizer.datagen.records import Quality, SourceDataset
+from scada_harmonizer.datagen.records import Quality
 
-CONTRACT_RELEASE = "mapping-contracts-v1.0.0"
+CONTRACT_RELEASE = "mapping-contracts-v1.1.0"
+TOPIC_SEGMENT_PATTERN = r"^[^/+#\s]+$"
+SLUG_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 
 
 class InterpolationType(StrEnum):
@@ -34,6 +36,16 @@ class UneceUnitCode(StrEnum):
     """Canonical UNECE Rec 20 unit codes (charter §14 N18)."""
 
     KPA = "KPA"
+    BAR = "BAR"
+    CEL = "CEL"
+    P1 = "P1"
+    C16 = "C16"
+    KGS = "KGS"
+    MQH = "MQH"
+    BLL = "BLL"
+    MTQ = "MTQ"
+    TNE = "TNE"
+    KGM = "KGM"
 
 
 class UnitDefinition(BaseModel):
@@ -101,10 +113,11 @@ class SiteBinding(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    site_id: Literal["beaumont", "geismar", "rotterdam", "corpus_christi"]
+    site_id: str = Field(pattern=SLUG_PATTERN)
     plc_vendor: str = Field(min_length=1)
     plc_tag: str = Field(min_length=1)
     raw_representation: Literal["raw_counts", "eu_float"]
+    source_unit: UneceUnitCode | None = None
     scale: LinearScale | None = None
     quality_map: QualityMap
 
@@ -131,16 +144,16 @@ class MetricMapping(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     friendly_name: str = Field(min_length=1)
-    source_dataset: SourceDataset
+    source_dataset: str = Field(pattern=SLUG_PATTERN)
     drawing_tag: str = Field(min_length=1)
     parent_equipment: str = Field(min_length=1)
     drawing_provenance: Literal["drawing", "reconstructed"]
 
-    enterprise: str = Field(min_length=1)
-    area: str = Field(min_length=1)
-    production_unit: str = Field(min_length=1)
-    equipment_class: str = Field(min_length=1)
-    equipment_id: str = Field(min_length=1)
+    enterprise: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
+    area: str = Field(pattern=SLUG_PATTERN)
+    production_unit: str = Field(pattern=SLUG_PATTERN)
+    equipment_class: str = Field(pattern=SLUG_PATTERN)
+    equipment_id: str = Field(pattern=TOPIC_SEGMENT_PATTERN)
     sparkplug_metric_path: str = Field(min_length=1)
 
     unit: UneceUnitCode

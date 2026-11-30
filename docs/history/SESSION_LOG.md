@@ -8,6 +8,20 @@ spans name the original checkout; Markdown links provide current navigation.
 Use the [path map](../DOCUMENT_PATHS.md) to find relocated files. Current status
 and the next build slice are in [HANDOFF.md](../../HANDOFF.md).
 
+### 2026-11-30: `ice-contracts-v1.1.0` generalized mapping contract and Phase 2 runtime
+
+Generalized `SiteBinding.site_id` and `MetricMapping.source_dataset` in
+`src/scada_harmonizer/datagen/plc_mapping/models.py` (removing the four-site
+Phase-0 benchmark lock so any enterprise/site such as `refinery_a` validates
+natively), added optional per-site `source_unit` with 11 verified UNECE Rec 20
+units in `config/mappings/units.yaml`, and bumped the contract release to
+`ice-contracts-v1.1.0` (`mapping-contracts-v1.1.0`). Added the transport-agnostic
+Phase 2 runtime under `src/scada_harmonizer/runtime/` (`HarmonizationPipeline`
+declarative mapper and `SparkplugUnsPublisher` enforcing Sparkplug 3.0.0 TCK
+`STATE`, `NBIRTH`/`DBIRTH`/`DDATA`/`NDEATH`, offline store-and-forward without
+overwriting retained UNS current state, and `NCMD` rebirth) plus four unit and
+cross-source equivalence tests in `tests/test_phase2_runtime.py` (total 191 tests).
+
 ### 2026-11-30: Sparkplug B UNS contract and `ice-contracts-v1.0.0` release manifest
 
 Added declarative Sparkplug B 3.0 edge-session and retained ISA-95 UNS publication

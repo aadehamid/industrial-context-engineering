@@ -93,7 +93,7 @@ def test_pt101_join_key_matches_committed_tag_schedule_csv() -> None:
     csv_row = rows["PT-101"]
     assert metric.drawing_tag == csv_row["drawing_name"]
     assert metric.friendly_name == csv_row["plant_data_name"]
-    assert metric.source_dataset.value == csv_row["dataset"]
+    assert metric.source_dataset == csv_row["dataset"]
     assert metric.parent_equipment == csv_row["parent_equipment"]
     assert metric.drawing_provenance == csv_row["provenance"]
 
