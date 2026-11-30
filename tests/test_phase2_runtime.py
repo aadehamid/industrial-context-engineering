@@ -292,17 +292,26 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
         14000.0
     )
 
-    # 3. NCMD Rebirth increments bd_seq and resets seq=0 on NBIRTH, then re-births device 4B.
+    # 3. In-session NCMD Rebirth keeps bd_seq=0 (matching active session Will NDEATH),
+    #    resets seq=0 on NBIRTH, and re-births device 4B.
     rebirth_msgs = pub.handle_rebirth_command(timestamp_utc_ms=1764461000000)
     assert len(rebirth_msgs) == 2
-    assert rebirth_msgs[0].bd_seq == 1
+    assert rebirth_msgs[0].bd_seq == 0
     assert rebirth_msgs[0].seq == 0
     assert rebirth_msgs[1].device_id == "4B"
     assert rebirth_msgs[1].seq == 1
 
-    # 4. NDEATH carries only bd_seq (seq=None, empty metrics, retain=False).
-    ndeath = pub.death()
-    assert ndeath.seq is None
-    assert ndeath.metrics == []
-    assert ndeath.bd_seq == 1
+    # 4. NDEATH closes session 1 with matching bd_seq=0 (seq=None, empty metrics, retain=False).
+    ndeath_s1 = pub.death()
+    assert ndeath_s1.seq is None
+    assert ndeath_s1.metrics == []
+    assert ndeath_s1.bd_seq == 0
     assert transport.messages[-1].retain is False
+
+    # 5. Reconnecting after death starts session 2 with bd_seq=1 on both NBIRTH and NDEATH.
+    nbirth_s2 = pub.birth(timestamp_utc_ms=1764461100000)
+    assert nbirth_s2.bd_seq == 1
+    assert nbirth_s2.seq == 0
+    ndeath_s2 = pub.death()
+    assert ndeath_s2.bd_seq == 1
+    assert ndeath_s2.seq is None

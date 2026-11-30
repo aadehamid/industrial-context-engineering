@@ -88,7 +88,7 @@ class SparkplugUnsPublisher:
         self._bd_seq = initial_bd_seq % 256
         self._seq = 0
         self._born = False
-        self._has_ever_born = False
+        self._increment_bd_seq_on_next_birth = False
         self._host_online = False
         self._aliases: dict[str, int] = {}
         self._birthed_devices: dict[str, list[ConformedObservation]] = {}
@@ -152,9 +152,15 @@ class SparkplugUnsPublisher:
         return flushed
 
     def birth(self, *, timestamp_utc_ms: int) -> SparkplugEdgeSessionContract:
-        """Emit Sparkplug 3.0.0 NBIRTH (seq=0, Node Control/Rebirth, mqtt_retained=False)."""
-        if self._has_ever_born:
+        """Emit Sparkplug 3.0.0 NBIRTH (seq=0, Node Control/Rebirth, mqtt_retained=False).
+
+        Per Sparkplug 3.0.0, `bd_seq` increments only on a new MQTT session (after `death()`),
+        never on an in-session `Node Control/Rebirth`, so `NBIRTH` and `NDEATH` always match
+        within a single MQTT connection session.
+        """
+        if self._increment_bd_seq_on_next_birth:
             self._bd_seq = (self._bd_seq + 1) % 256
+            self._increment_bd_seq_on_next_birth = False
         self._seq = 0
         seq_num = self._next_seq()  # 0
         rebirth = SparkplugControlMetricContract(
@@ -176,7 +182,6 @@ class SparkplugUnsPublisher:
             retain=nbirth.mqtt_retained,
         )
         self._born = True
-        self._has_ever_born = True
         self._birthed_devices.clear()
         return nbirth
 
@@ -240,6 +245,7 @@ class SparkplugUnsPublisher:
             retain=ndeath.mqtt_retained,
         )
         self._born = False
+        self._increment_bd_seq_on_next_birth = True
         self._birthed_devices.clear()
         return ndeath
 
