@@ -293,6 +293,21 @@ class SparkplugUnsPublisher:
             emitted.append(self._emit_dbirth_for_device(dev_id, live_metrics))
         return emitted
 
+    def lwt_ndeath_frame(self) -> tuple[str, bytes, bool]:
+        """Return Sparkplug 3.0.0 LWT NDEATH (topic, payload, retain=False) for the next birth."""
+        next_bd_seq = (
+            (self._bd_seq + 1) % 256 if self._increment_bd_seq_on_next_birth else self._bd_seq
+        )
+        ndeath = SparkplugEdgeSessionContract(
+            group_id=self._group_id,
+            edge_node_id=self._edge_node_id,
+            msg_type=SparkplugMessageType.NDEATH,
+            bd_seq=next_bd_seq,
+            seq=None,
+            metrics=[],
+        )
+        return (ndeath.topic, ndeath.model_dump_json().encode("utf-8"), ndeath.mqtt_retained)
+
     def death(self) -> SparkplugEdgeSessionContract:
         """Emit Sparkplug 3.0.0 NDEATH (seq=None, bdSeq only, empty metrics, retain=False)."""
         ndeath = SparkplugEdgeSessionContract(

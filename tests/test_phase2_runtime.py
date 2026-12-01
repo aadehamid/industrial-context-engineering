@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import json
+import shutil
+import socket
+import subprocess
+import threading
+import time
 from pathlib import Path
+from typing import Any
 
+import paho.mqtt.client as mqtt
 import pytest
+from paho.mqtt.enums import CallbackAPIVersion, MQTTErrorCode
 
 from scada_harmonizer.datagen.plc_mapping import (
     CONTRACT_RELEASE,
@@ -24,9 +32,12 @@ from scada_harmonizer.datagen.records import Quality
 from scada_harmonizer.datagen.sparkplug import SparkplugEdgeSessionContract
 from scada_harmonizer.runtime import (
     HarmonizationPipeline,
+    MqttBrokerConfig,
+    PahoMqttTransport,
     RawSiteObservation,
     RecordingMqttTransport,
     SparkplugUnsPublisher,
+    stream_observations_to_broker,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -557,3 +568,421 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
     post_bf_rebirth = cold_pub.handle_rebirth_command(timestamp_utc_ms=1764462500000)
     assert len(post_bf_rebirth) == 2
     assert {m.name for m in post_bf_rebirth[1].metrics} == {"4B/h2_partial_pressure"}
+
+
+def _flow_rate_mapping() -> MappingTable:
+    """Mapping table exercising UNECE Rec 20 J62 (bbl/h -> MQH) and L71 (t/day -> KGS)."""
+    opcua_qmap = QualityMap(
+        protocol="opcua",
+        status_map={
+            "0x00000000": Quality.GOOD,
+            "0x40000000": Quality.UNCERTAIN,
+            "0x80000000": Quality.BAD,
+        },
+    )
+    return MappingTable(
+        schema_version="1.0.0",
+        contract_release=CONTRACT_RELEASE,
+        metrics=[
+            MetricMapping(
+                friendly_name="cdu_crude_charge_flow",
+                source_dataset="unit_test_flow_ot",
+                drawing_tag="FI-1001",
+                parent_equipment="CDU",
+                drawing_provenance="reconstructed",
+                enterprise="demo-refining",
+                area="area-crude",
+                production_unit="cdu-100",
+                equipment_class="column",
+                equipment_id="CDU",
+                sparkplug_metric_path="CDU/crude_charge_flow",
+                unit=UneceUnitCode.MQH,
+                source_cadence="60s",
+                interpolation_type=InterpolationType.LINEAR,
+                governance=GovernanceMetadata(
+                    owner="ot-steward",
+                    definition="Crude charge volumetric flow conformed from bbl/h (J62) to m3/h.",
+                    lineage="unit_test#FI_1001",
+                ),
+                sites=[
+                    SiteBinding(
+                        site_id="site_alpha",
+                        plc_vendor="opc-ua",
+                        plc_tag="SITEA.CDU.FI_1001.PV",
+                        raw_representation="eu_float",
+                        source_unit=UneceUnitCode.J62,
+                        quality_map=opcua_qmap,
+                    ),
+                ],
+            ),
+            MetricMapping(
+                friendly_name="smr_h2_production",
+                source_dataset="unit_test_flow_ot",
+                drawing_tag="FI-6001",
+                parent_equipment="6",
+                drawing_provenance="reconstructed",
+                enterprise="demo-refining",
+                area="area-utilities",
+                production_unit="smr-6",
+                equipment_class="reformer",
+                equipment_id="6",
+                sparkplug_metric_path="6/smr_h2_production",
+                unit=UneceUnitCode.KGS,
+                source_cadence="60s",
+                interpolation_type=InterpolationType.LINEAR,
+                governance=GovernanceMetadata(
+                    owner="ot-steward",
+                    definition="Hydrogen mass flow conformed from t/day (L71) to kg/s (KGS).",
+                    lineage="unit_test#FI_6001",
+                ),
+                sites=[
+                    SiteBinding(
+                        site_id="site_alpha",
+                        plc_vendor="opc-ua",
+                        plc_tag="SITEA.SMR.FI_6001.PV",
+                        raw_representation="eu_float",
+                        source_unit=UneceUnitCode.L71,
+                        quality_map=opcua_qmap,
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+def test_flow_rate_unece_conversions_j62_and_l71() -> None:
+    """UNECE Rec 20 J62 (bbl/h->MQH) and L71 (t/day->KGS) convert cleanly and reject mismatch."""
+    units = load_units_yaml(UNITS_YAML)
+    pipeline = HarmonizationPipeline(_flow_rate_mapping(), units)
+
+    vol_obs = pipeline.conform(
+        RawSiteObservation(
+            site_id="site_alpha",
+            plc_tag="SITEA.CDU.FI_1001.PV",
+            raw_value=1000.0,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764460800000,
+        )
+    )
+    assert vol_obs.unit == UneceUnitCode.MQH
+    assert vol_obs.value == pytest.approx(158.987294928)
+
+    mass_obs = pipeline.conform(
+        RawSiteObservation(
+            site_id="site_alpha",
+            plc_tag="SITEA.SMR.FI_6001.PV",
+            raw_value=86.4,
+            raw_status="0x00000000",
+            timestamp_utc_ms=1764460800000,
+        )
+    )
+    assert mass_obs.unit == UneceUnitCode.KGS
+    assert mass_obs.value == pytest.approx(1.0)
+
+    # Cross-dimension flow mismatch (J62 volumetric_flow on KGS mass_flow) fails closed.
+    bad_table = _flow_rate_mapping()
+    bad_metric = bad_table.metrics[0].model_copy(update={"unit": UneceUnitCode.KGS})
+    with pytest.raises(ValueError, match="dimension mismatch"):
+        HarmonizationPipeline(bad_table.model_copy(update={"metrics": [bad_metric]}), units)
+
+
+def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
+    """PahoMqttTransport registers non-retained LWT NDEATH, publishes frames, and fails closed."""
+
+    class _StubInfo:
+        def __init__(
+            self, *, rc: MQTTErrorCode = MQTTErrorCode.MQTT_ERR_SUCCESS, done: bool = True
+        ):
+            self.rc = rc
+            self._done = done
+
+        def wait_for_publish(self, timeout: float | None = None) -> None:
+            _ = timeout
+
+        def is_published(self) -> bool:
+            return self._done
+
+    class _StubClient:
+        def __init__(self, *, publish_done: bool = True) -> None:
+            self.on_connect: Any = None
+            self.will: tuple[str, bytes, int, bool] | None = None
+            self.published: list[tuple[str, bytes, int, bool]] = []
+            self.disconnected = False
+            self._publish_done = publish_done
+
+        def will_set(self, topic: str, payload: bytes, qos: int = 0, retain: bool = False) -> None:
+            self.will = (topic, payload, qos, retain)
+
+        def connect(self, host: str, port: int, keepalive: int = 60) -> None:
+            _ = (host, port, keepalive)
+
+        def loop_start(self) -> None:
+            if self.on_connect is not None:
+                self.on_connect(self, None, None, 0, None)
+
+        def publish(self, topic: str, payload: bytes, qos: int = 0, retain: bool = False) -> Any:
+            self.published.append((topic, payload, qos, retain))
+            return _StubInfo(done=self._publish_done)
+
+        def disconnect(self) -> None:
+            self.disconnected = True
+
+        def loop_stop(self) -> None:
+            pass
+
+    # Retained LWT is forbidden by Sparkplug 3.0.0.
+    bad_lwt_transport = PahoMqttTransport(
+        MqttBrokerConfig(),
+        lwt_frame=("spBv1.0/demo-refining:site_alpha/NDEATH/edge-1", b"{}", True),
+        client_factory=_StubClient,
+    )
+    with pytest.raises(ValueError, match="retain=True"):
+        bad_lwt_transport.connect()
+
+    stub = _StubClient()
+    transport = PahoMqttTransport(
+        MqttBrokerConfig(client_id="ice-stub-test"),
+        client_factory=lambda: stub,
+    )
+    with pytest.raises(RuntimeError, match="connect\\(\\) must be called"):
+        transport.publish("demo/topic", b"payload")
+
+    publisher = SparkplugUnsPublisher(
+        enterprise="demo-refining",
+        site="site_alpha",
+        edge_node_id="edge-1",
+        host_id="host-1",
+        transport=transport,
+    )
+    lwt = publisher.lwt_ndeath_frame()
+    assert lwt[0] == "spBv1.0/demo-refining:site_alpha/NDEATH/edge-1"
+    assert lwt[2] is False
+    lwt_contract = SparkplugEdgeSessionContract.model_validate_json(lwt[1])
+    assert lwt_contract.bd_seq == 0
+    assert lwt_contract.seq is None
+    assert lwt_contract.metrics == []
+
+    transport_with_lwt = PahoMqttTransport(
+        MqttBrokerConfig(client_id="ice-stub-lwt"),
+        lwt_frame=lwt,
+        client_factory=lambda: stub,
+    )
+    publisher_live = SparkplugUnsPublisher(
+        enterprise="demo-refining",
+        site="site_alpha",
+        edge_node_id="edge-1",
+        host_id="host-1",
+        transport=transport_with_lwt,
+    )
+    pipeline = HarmonizationPipeline(_flow_rate_mapping(), load_units_yaml(UNITS_YAML))
+    with transport_with_lwt:
+        assert stub.will == (lwt[0], lwt[1], 1, False)
+        summary = stream_observations_to_broker(
+            pipeline=pipeline,
+            publisher=publisher_live,
+            observations=[
+                RawSiteObservation(
+                    site_id="site_alpha",
+                    plc_tag="SITEA.CDU.FI_1001.PV",
+                    raw_value=500.0,
+                    raw_status="0x00000000",
+                    timestamp_utc_ms=1764460800000,
+                ),
+                RawSiteObservation(
+                    site_id="site_alpha",
+                    plc_tag="SITEA.SMR.FI_6001.PV",
+                    raw_value=86.4,
+                    raw_status="0x00000000",
+                    timestamp_utc_ms=1764460860000,
+                ),
+            ],
+            host_online_timestamp_utc_ms=1764460790000,
+            emit_death_on_complete=True,
+        )
+    assert stub.disconnected is True
+    assert summary.total_observations == 2
+    assert summary.published_count == 2
+    assert summary.buffered_count == 0
+    assert len(summary.unique_uns_topics) == 2
+
+    # Unacknowledged publish times out fail-closed.
+    slow_transport = PahoMqttTransport(
+        MqttBrokerConfig(publish_timeout_seconds=0.01),
+        client_factory=lambda: _StubClient(publish_done=False),
+    )
+    with slow_transport:
+        with pytest.raises(TimeoutError, match="did not complete"):
+            slow_transport.publish("demo/topic", b"payload")
+
+
+def test_live_mosquitto_broker_sparkplug_and_retained_uns_roundtrip(tmp_path: Path) -> None:
+    """When mosquitto is installed, verify real MQTT broker Sparkplug + retained UNS delivery."""
+    mosquitto_bin = shutil.which("mosquitto")
+    if mosquitto_bin is None and Path("/opt/homebrew/sbin/mosquitto").is_file():
+        mosquitto_bin = "/opt/homebrew/sbin/mosquitto"
+    if mosquitto_bin is None:
+        pytest.skip("mosquitto binary not installed in this environment")
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+
+    conf = tmp_path / "mosquitto.conf"
+    conf.write_text(
+        f"listener {port} 127.0.0.1\nallow_anonymous true\npersistence false\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.Popen(
+        [mosquitto_bin, "-c", str(conf)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        # Wait for broker listener socket to accept connections.
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.05)
+        else:
+            raise TimeoutError(f"mosquitto failed to listen on 127.0.0.1:{port}")
+
+        live_received: list[tuple[str, bytes, bool]] = []
+        sub_connected = threading.Event()
+        sub = mqtt.Client(
+            callback_api_version=CallbackAPIVersion.VERSION2,
+            client_id="ice-live-sub",
+            protocol=mqtt.MQTTv311,
+        )
+
+        def _on_sub_connect(
+            client: Any, _ud: Any, _flags: Any, _rc: Any, _props: Any = None
+        ) -> None:
+            client.subscribe("#", qos=1)
+            sub_connected.set()
+
+        def _on_sub_msg(_client: Any, _ud: Any, msg: Any) -> None:
+            live_received.append((msg.topic, bytes(msg.payload), bool(msg.retain)))
+
+        sub.on_connect = _on_sub_connect
+        sub.on_message = _on_sub_msg
+        sub.connect("127.0.0.1", port, keepalive=30)
+        sub.loop_start()
+        assert sub_connected.wait(timeout=5.0)
+        time.sleep(0.1)
+
+        pipeline = HarmonizationPipeline(_flow_rate_mapping(), load_units_yaml(UNITS_YAML))
+        lwt_probe = SparkplugUnsPublisher(
+            enterprise="demo-refining",
+            site="site_alpha",
+            edge_node_id="mosquitto-edge-01",
+            host_id="mosquitto-host",
+            transport=RecordingMqttTransport(),
+        )
+        cfg = MqttBrokerConfig(host="127.0.0.1", port=port, client_id="ice-live-pub")
+        with PahoMqttTransport(cfg, lwt_frame=lwt_probe.lwt_ndeath_frame()) as transport:
+            pub = SparkplugUnsPublisher(
+                enterprise="demo-refining",
+                site="site_alpha",
+                edge_node_id="mosquitto-edge-01",
+                host_id="mosquitto-host",
+                transport=transport,
+            )
+            summary = stream_observations_to_broker(
+                pipeline=pipeline,
+                publisher=pub,
+                observations=[
+                    RawSiteObservation(
+                        site_id="site_alpha",
+                        plc_tag="SITEA.CDU.FI_1001.PV",
+                        raw_value=1000.0,
+                        raw_status="0x00000000",
+                        timestamp_utc_ms=1764460800000,
+                    ),
+                    RawSiteObservation(
+                        site_id="site_alpha",
+                        plc_tag="SITEA.SMR.FI_6001.PV",
+                        raw_value=86.4,
+                        raw_status="0x00000000",
+                        timestamp_utc_ms=1764460860000,
+                    ),
+                ],
+                host_online_timestamp_utc_ms=1764460790000,
+                emit_death_on_complete=True,
+            )
+            assert summary.published_count == 2
+
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and len(live_received) < 9:
+            time.sleep(0.05)
+        sub.disconnect()
+        sub.loop_stop()
+
+        received_topics = [topic for topic, _, _ in live_received]
+        assert "spBv1.0/STATE/mosquitto-host" in received_topics
+        assert "spBv1.0/demo-refining:site_alpha/NBIRTH/mosquitto-edge-01" in received_topics
+        assert "spBv1.0/demo-refining:site_alpha/DBIRTH/mosquitto-edge-01/CDU" in received_topics
+        assert "spBv1.0/demo-refining:site_alpha/DDATA/mosquitto-edge-01/CDU" in received_topics
+        assert "spBv1.0/demo-refining:site_alpha/DBIRTH/mosquitto-edge-01/6" in received_topics
+        assert "spBv1.0/demo-refining:site_alpha/DDATA/mosquitto-edge-01/6" in received_topics
+        assert "spBv1.0/demo-refining:site_alpha/NDEATH/mosquitto-edge-01" in received_topics
+
+        # Late-joining subscriber must receive ONLY retained STATE and retained ISA-95 UNS topics
+        # (zero operational Sparkplug NBIRTH/DBIRTH/DDATA/NDEATH messages retained on broker).
+        late_retained: dict[str, bytes] = {}
+        late_connected = threading.Event()
+        late = mqtt.Client(
+            callback_api_version=CallbackAPIVersion.VERSION2,
+            client_id="ice-late-sub",
+            protocol=mqtt.MQTTv311,
+        )
+
+        def _on_late_connect(
+            client: Any, _ud: Any, _flags: Any, _rc: Any, _props: Any = None
+        ) -> None:
+            client.subscribe("#", qos=1)
+            late_connected.set()
+
+        def _on_late_msg(_client: Any, _ud: Any, msg: Any) -> None:
+            if msg.retain:
+                late_retained[msg.topic] = bytes(msg.payload)
+
+        late.on_connect = _on_late_connect
+        late.on_message = _on_late_msg
+        late.connect("127.0.0.1", port, keepalive=30)
+        late.loop_start()
+        assert late_connected.wait(timeout=5.0)
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and len(late_retained) < 3:
+            time.sleep(0.05)
+        late.disconnect()
+        late.loop_stop()
+
+        assert set(late_retained) == {
+            "spBv1.0/STATE/mosquitto-host",
+            "demo-refining/site_alpha/area-crude/cdu-100/column/CDU/crude-charge-flow",
+            "demo-refining/site_alpha/area-utilities/smr-6/reformer/6/smr-h2-production",
+        }
+        cdu_uns = json.loads(
+            late_retained[
+                "demo-refining/site_alpha/area-crude/cdu-100/column/CDU/crude-charge-flow"
+            ]
+        )
+        assert cdu_uns["unit"] == "MQH"
+        assert cdu_uns["value"] == pytest.approx(158.987294928)
+        smr_uns = json.loads(
+            late_retained[
+                "demo-refining/site_alpha/area-utilities/smr-6/reformer/6/smr-h2-production"
+            ]
+        )
+        assert smr_uns["unit"] == "KGS"
+        assert smr_uns["value"] == pytest.approx(1.0)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)

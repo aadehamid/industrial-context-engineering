@@ -5,6 +5,12 @@ from scada_harmonizer.runtime.mapper import (
     HarmonizationPipeline,
     RawSiteObservation,
 )
+from scada_harmonizer.runtime.mqtt_broker import (
+    MqttBrokerConfig,
+    PahoMqttTransport,
+    StreamPublishSummary,
+    stream_observations_to_broker,
+)
 from scada_harmonizer.runtime.sparkplug_publisher import (
     MqttMessage,
     MqttTransport,
@@ -15,9 +21,13 @@ from scada_harmonizer.runtime.sparkplug_publisher import (
 __all__ = [
     "ConformedObservation",
     "HarmonizationPipeline",
+    "MqttBrokerConfig",
     "MqttMessage",
     "MqttTransport",
+    "PahoMqttTransport",
     "RawSiteObservation",
     "RecordingMqttTransport",
     "SparkplugUnsPublisher",
+    "StreamPublishSummary",
+    "stream_observations_to_broker",
 ]

@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from scada_harmonizer.datagen.records import Quality
 
-CONTRACT_RELEASE = "mapping-contracts-v1.1.0"
+CONTRACT_RELEASE = "mapping-contracts-v1.2.0"
 TOPIC_SEGMENT_PATTERN = r"^[^/+#\s]+$"
 SLUG_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 
@@ -41,7 +41,9 @@ class UneceUnitCode(StrEnum):
     P1 = "P1"
     C16 = "C16"
     KGS = "KGS"
+    L71 = "L71"
     MQH = "MQH"
+    J62 = "J62"
     BLL = "BLL"
     MTQ = "MTQ"
     TNE = "TNE"
