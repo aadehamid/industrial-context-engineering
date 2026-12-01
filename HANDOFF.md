@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-11-30 UTC (Generalized ICE contract package `ice-contracts-v1.2.0` and Phase 2 live MQTT runtime complete: enterprise-agnostic `mapping-table.schema.json`, 13-unit UNECE Rec 20 `config/mappings/units.yaml` including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`, Sparkplug 3.0.0 & retained ISA-95 UNS schema `config/mappings/sparkplug-uns-contract.schema.json`, SHA-256 manifest `config/mappings/ice-contract-manifest.json`, and `src/scada_harmonizer/runtime/` declarative mapping executor + Sparkplug B 3.0 / retained UNS publisher + `PahoMqttTransport` Mosquitto broker bridge with `194` passing tests. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-11-30 UTC (Generalized ICE contract package `ice-contracts-v1.2.0` and Phase 2 MQTT client transport ready: enterprise-agnostic `mapping-table.schema.json`, 13-unit UNECE Rec 20 `config/mappings/units.yaml` including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`, Sparkplug 3.0.0 & retained ISA-95 UNS schema `config/mappings/sparkplug-uns-contract.schema.json`, SHA-256 manifest `config/mappings/ice-contract-manifest.json`, and `src/scada_harmonizer/runtime/` declarative mapping executor + Sparkplug B 3.0 / retained UNS publisher + `PahoMqttTransport` with live loopback Mosquitto LWT verification and `194` passing tests; Docker Compose Mosquitto ACL/TLS deployment N22 remains next. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -114,13 +114,13 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | R2 `lagos-chem-l0` wide Parquet, zstd, melt-on-read. 17 objects listed 2026-08-20 |
 | R2 object I/O | Works from Cursor Cloud env secrets (`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`). No package reader yet. Do not write warehouse objects. |
-| Tests | **194 tests** — from `scripts/facts.py tests`, never counted by hand. No network, no full warehouse |
+| Tests | **194 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT test uses loopback `127.0.0.1` Mosquitto), no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` (pre-PPC synthetic data superseded as enterprise truth per 2026-11-30 owner ruling; kept as unit-test code) |
 | Reusable contracts (`ice-contracts-v1.2.0`) & Phase 2 runtime | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py`, `runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}` |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |
 | Goldens | TEP `f5b9d1cf…e6d33516` (unit-test pin); machine stream `84b9f088…2159f0` |
 | Unit 100 L0 join | Rev B PDF + 59-row CSV. **Done for ingestion.** Extra pages + DEXPI are other tracks (§2.1) |
-| Not in repo | Phase 3+ historian/TimescaleDB consumers; DEXPI / `book.py`; Marimo notebooks; R2 melt client |
+| Not in repo | Docker Compose Mosquitto deployment with N22 authentication/ACLs; Phase 3+ historian/TimescaleDB services; DEXPI / `book.py`; Marimo notebooks; R2 melt client |
 | Open PRs | Run `gh pr list --state open`. Not listed here, for the same reason |
 | Walkthrough | **parallel, not a build gate.** §0.1 done; Hamid resumes §0.2 Purdue |
 
@@ -194,18 +194,18 @@ them. This handoff does not maintain a second decision ledger.
 
 ---
 
-## 3. What's next — Phase 3 historian and downstream UNS consumers against PPC world model
+## 3. What's next — Docker Compose Mosquitto N22 ACL deployment and Phase 3 consumers
 
-### Completed contract package (`ice-contracts-v1.2.0`) and Phase 2 live MQTT runtime
+### Completed contract package (`ice-contracts-v1.2.0`) and Phase 2 MQTT client transport
 
-Both generalized reusable ICE contract schemas (supporting arbitrary enterprise/site IDs and 13 UNECE Rec 20 units including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`) are published and pinned by SHA-256 in `config/mappings/ice-contract-manifest.json`, alongside the Phase 2 runtime and live `paho-mqtt` Mosquitto transport:
+Both generalized reusable ICE contract schemas (supporting arbitrary enterprise/site IDs and 13 UNECE Rec 20 units including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`) are published and pinned by SHA-256 in `config/mappings/ice-contract-manifest.json`, alongside the Phase 2 runtime and live `paho-mqtt` Mosquitto transport library:
 1. Declarative tag-to-ISA-95 mapping contract (`config/mappings/mapping-table.schema.json`, `config/mappings/units.yaml`, `src/scada_harmonizer/datagen/plc_mapping/models.py`).
 2. Declarative Sparkplug B 3.0 and retained ISA-95 UNS publication contract (`config/mappings/sparkplug-uns-contract.schema.json`, `src/scada_harmonizer/datagen/sparkplug/contracts.py`).
-3. Phase 2 declarative harmonization mapper, Sparkplug B 3.0 / retained ISA-95 UNS publisher, and live `paho-mqtt` broker bridge (`src/scada_harmonizer/runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}`).
+3. Phase 2 declarative harmonization mapper, Sparkplug B 3.0 / retained ISA-95 UNS publisher, and live `paho-mqtt` broker transport with dynamic LWT `NDEATH` and N22 auth fields (`src/scada_harmonizer/runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}`).
 
-### Next build session — Phase 3 historian and downstream UNS consumers against PPC world model
+### Next build session — Docker Compose Mosquitto N22 ACL deployment and Phase 3 consumers
 
-Per the owner's 2026-11-30 ruling ("All the existing syntheic data in other repos are no longer valid since they were created before PPC world model"), do not expand or calibrate against legacy pre-PPC `lagos-chem-l0` R2 data. Future Phase 3+ work consumes observable OT streams exported by PPC's canonical Refinery A world model through `ice-contracts-v1.2.0` and `src/scada_harmonizer/runtime/`.
+Per the owner's 2026-11-30 ruling ("All the existing syntheic data in other repos are no longer valid since they were created before PPC world model"), do not expand or calibrate against legacy pre-PPC `lagos-chem-l0` R2 data. Future Docker Compose broker deployment (charter §14 N22 authentication and ACLs) and Phase 3+ work consume observable OT streams exported by PPC's canonical Refinery A world model through `ice-contracts-v1.2.0` and `src/scada_harmonizer/runtime/`.
 
 **Locked parameters carried forward from the first slice (2026-08-20):**
 

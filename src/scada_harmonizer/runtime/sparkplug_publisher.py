@@ -148,13 +148,14 @@ class SparkplugUnsPublisher:
         if state.online and not was_online and (self._born or self._store_and_forward):
             # Charter §14.1 N3/N4: host coming online gets a fresh NBIRTH (same bdSeq, seq=0),
             # then DBIRTHs declaring every metric, then buffered historical DDATA in order.
+            # Keep _store_and_forward intact until each DDATA succeeds so a transport failure
+            # mid-flush never drops un-transmitted buffered observations.
             self.birth(timestamp_utc_ms=state.timestamp)
             queued = list(self._store_and_forward)
-            self._store_and_forward.clear()
 
             # Build per-device birth metric snapshots from existing live state first (never
             # overwriting live values). For any live-originated (`not obs.is_historical`) metric
-            # seen only in the offline buffer, seed _live_device_metrics, DBIRTH, and retained
+            # seen only in the offline buffer, seed DBIRTH, _live_device_metrics, and retained
             # ISA-95 UNS once from the latest buffered sample so N1/N2/N3 current state and later
             # NCMD rebirths include it. Pre-flagged backfill samples (`obs.is_historical=True`)
             # are declared in DBIRTH for Sparkplug compliance without entering live state or UNS.
@@ -169,17 +170,17 @@ class SparkplugUnsPublisher:
                     if prev is None or obs.timestamp_utc_ms >= prev.timestamp_utc_ms:
                         offline_only_latest[key] = obs
 
-            seeded_live: list[ConformedObservation] = []
-            for (dev_id, metric_path), latest_obs in offline_only_latest.items():
-                seeded = latest_obs.model_copy(update={"is_historical": False})
-                self._live_device_metrics.setdefault(dev_id, {})[metric_path] = seeded
-                seeded_live.append(seeded)
-
             birth_plan: dict[str, dict[str, ConformedObservation]] = {
                 dev_id: dict(metrics_map)
                 for dev_id, metrics_map in self._live_device_metrics.items()
                 if metrics_map
             }
+            seeded_live: list[tuple[str, str, ConformedObservation]] = []
+            for (dev_id, metric_path), latest_obs in offline_only_latest.items():
+                seeded = latest_obs.model_copy(update={"is_historical": False})
+                birth_plan.setdefault(dev_id, {})[metric_path] = seeded
+                seeded_live.append((dev_id, metric_path, seeded))
+
             for obs in queued:
                 dev_plan = birth_plan.setdefault(obs.equipment_id, {})
                 existing = dev_plan.get(obs.sparkplug_metric_path)
@@ -194,12 +195,14 @@ class SparkplugUnsPublisher:
                 if metrics_map:
                     self._emit_dbirth_for_device(dev_id, list(metrics_map.values()))
 
-            for seeded in seeded_live:
+            for dev_id, metric_path, seeded in seeded_live:
                 self._emit_retained_uns(seeded)
+                self._live_device_metrics.setdefault(dev_id, {})[metric_path] = seeded
 
             for obs in queued:
                 historical_obs = obs.model_copy(update={"is_historical": True})
                 self._emit_ddata(historical_obs)
+                self._store_and_forward.pop(0)
                 flushed += 1
         return flushed
 
@@ -292,6 +295,16 @@ class SparkplugUnsPublisher:
             ]
             emitted.append(self._emit_dbirth_for_device(dev_id, live_metrics))
         return emitted
+
+    def mark_session_lost(self) -> None:
+        """Reset edge-node session state after an unexpected transport disconnect (N3).
+
+        Ensures the next MQTT session registers LWT NDEATH and emits NBIRTH with an incremented
+        `bdSeq` and `seq=0` rather than continuing with orphaned `DDATA` frames.
+        """
+        self._born = False
+        self._increment_bd_seq_on_next_birth = True
+        self._declared_device_metrics.clear()
 
     def lwt_ndeath_frame(self) -> tuple[str, bytes, bool]:
         """Return Sparkplug 3.0.0 LWT NDEATH (topic, payload, retain=False) for the next birth."""

@@ -29,7 +29,10 @@ from scada_harmonizer.datagen.plc_mapping import (
 )
 from scada_harmonizer.datagen.plc_mapping.models import GovernanceMetadata
 from scada_harmonizer.datagen.records import Quality
-from scada_harmonizer.datagen.sparkplug import SparkplugEdgeSessionContract
+from scada_harmonizer.datagen.sparkplug import (
+    SparkplugEdgeSessionContract,
+    SparkplugHostStateContract,
+)
 from scada_harmonizer.runtime import (
     HarmonizationPipeline,
     MqttBrokerConfig,
@@ -571,7 +574,7 @@ def test_sparkplug_publisher_full_lifecycle_host_state_store_and_forward_and_reb
 
 
 def _flow_rate_mapping() -> MappingTable:
-    """Mapping table exercising UNECE Rec 20 J62 (bbl/h -> MQH) and L71 (t/day -> KGS)."""
+    """Domain-neutral mapping table exercising UNECE Rec 20 J62 (bbl/h->MQH) & L71 (t/day->KGS)."""
     opcua_qmap = QualityMap(
         protocol="opcua",
         status_map={
@@ -585,30 +588,30 @@ def _flow_rate_mapping() -> MappingTable:
         contract_release=CONTRACT_RELEASE,
         metrics=[
             MetricMapping(
-                friendly_name="cdu_crude_charge_flow",
+                friendly_name="unit1_feed_vol_flow",
                 source_dataset="unit_test_flow_ot",
-                drawing_tag="FI-1001",
-                parent_equipment="CDU",
+                drawing_tag="FT-101",
+                parent_equipment="U-101",
                 drawing_provenance="reconstructed",
                 enterprise="demo-refining",
-                area="area-crude",
-                production_unit="cdu-100",
+                area="area-flow",
+                production_unit="unit-flow",
                 equipment_class="column",
-                equipment_id="CDU",
-                sparkplug_metric_path="CDU/crude_charge_flow",
+                equipment_id="U-101",
+                sparkplug_metric_path="U-101/feed_vol_flow",
                 unit=UneceUnitCode.MQH,
                 source_cadence="60s",
                 interpolation_type=InterpolationType.LINEAR,
                 governance=GovernanceMetadata(
                     owner="ot-steward",
-                    definition="Crude charge volumetric flow conformed from bbl/h (J62) to m3/h.",
-                    lineage="unit_test#FI_1001",
+                    definition="Feed volumetric flow conformed from bbl/h (J62) to m3/h (MQH).",
+                    lineage="unit_test#FT_101",
                 ),
                 sites=[
                     SiteBinding(
                         site_id="site_alpha",
                         plc_vendor="opc-ua",
-                        plc_tag="SITEA.CDU.FI_1001.PV",
+                        plc_tag="DEMO.FLOW.FT_101.PV",
                         raw_representation="eu_float",
                         source_unit=UneceUnitCode.J62,
                         quality_map=opcua_qmap,
@@ -616,30 +619,30 @@ def _flow_rate_mapping() -> MappingTable:
                 ],
             ),
             MetricMapping(
-                friendly_name="smr_h2_production",
+                friendly_name="unit2_gas_mass_flow",
                 source_dataset="unit_test_flow_ot",
-                drawing_tag="FI-6001",
-                parent_equipment="6",
+                drawing_tag="FT-201",
+                parent_equipment="U-201",
                 drawing_provenance="reconstructed",
                 enterprise="demo-refining",
-                area="area-utilities",
-                production_unit="smr-6",
+                area="area-mass",
+                production_unit="unit-mass",
                 equipment_class="reformer",
-                equipment_id="6",
-                sparkplug_metric_path="6/smr_h2_production",
+                equipment_id="U-201",
+                sparkplug_metric_path="U-201/gas_mass_flow",
                 unit=UneceUnitCode.KGS,
                 source_cadence="60s",
                 interpolation_type=InterpolationType.LINEAR,
                 governance=GovernanceMetadata(
                     owner="ot-steward",
-                    definition="Hydrogen mass flow conformed from t/day (L71) to kg/s (KGS).",
-                    lineage="unit_test#FI_6001",
+                    definition="Gas mass flow conformed from t/day (L71) to kg/s (KGS).",
+                    lineage="unit_test#FT_201",
                 ),
                 sites=[
                     SiteBinding(
                         site_id="site_alpha",
                         plc_vendor="opc-ua",
-                        plc_tag="SITEA.SMR.FI_6001.PV",
+                        plc_tag="DEMO.MASS.FT_201.PV",
                         raw_representation="eu_float",
                         source_unit=UneceUnitCode.L71,
                         quality_map=opcua_qmap,
@@ -658,7 +661,7 @@ def test_flow_rate_unece_conversions_j62_and_l71() -> None:
     vol_obs = pipeline.conform(
         RawSiteObservation(
             site_id="site_alpha",
-            plc_tag="SITEA.CDU.FI_1001.PV",
+            plc_tag="DEMO.FLOW.FT_101.PV",
             raw_value=1000.0,
             raw_status="0x00000000",
             timestamp_utc_ms=1764460800000,
@@ -670,7 +673,7 @@ def test_flow_rate_unece_conversions_j62_and_l71() -> None:
     mass_obs = pipeline.conform(
         RawSiteObservation(
             site_id="site_alpha",
-            plc_tag="SITEA.SMR.FI_6001.PV",
+            plc_tag="DEMO.MASS.FT_201.PV",
             raw_value=86.4,
             raw_status="0x00000000",
             timestamp_utc_ms=1764460800000,
@@ -687,7 +690,7 @@ def test_flow_rate_unece_conversions_j62_and_l71() -> None:
 
 
 def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
-    """PahoMqttTransport registers non-retained LWT NDEATH, publishes frames, and fails closed."""
+    """PahoMqttTransport handles dynamic LWT bdSeq, auth, drops, and crash-safe flush."""
 
     class _StubInfo:
         def __init__(
@@ -705,10 +708,15 @@ def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
     class _StubClient:
         def __init__(self, *, publish_done: bool = True) -> None:
             self.on_connect: Any = None
+            self.on_disconnect: Any = None
+            self.auth: tuple[str, str | None] | None = None
             self.will: tuple[str, bytes, int, bool] | None = None
             self.published: list[tuple[str, bytes, int, bool]] = []
             self.disconnected = False
             self._publish_done = publish_done
+
+        def username_pw_set(self, username: str, password: str | None = None) -> None:
+            self.auth = (username, password)
 
         def will_set(self, topic: str, payload: bytes, qos: int = 0, retain: bool = False) -> None:
             self.will = (topic, payload, qos, retain)
@@ -739,14 +747,21 @@ def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
     with pytest.raises(ValueError, match="retain=True"):
         bad_lwt_transport.connect()
 
-    stub = _StubClient()
-    transport = PahoMqttTransport(
-        MqttBrokerConfig(client_id="ice-stub-test"),
-        client_factory=lambda: stub,
-    )
-    with pytest.raises(RuntimeError, match="connect\\(\\) must be called"):
-        transport.publish("demo/topic", b"payload")
+    # Dynamic lwt_frame_provider recomputes bdSeq on reconnect, and auth credentials pass through.
+    clients: list[_StubClient] = []
 
+    def _make_stub() -> _StubClient:
+        c = _StubClient()
+        clients.append(c)
+        return c
+
+    holder: dict[str, SparkplugUnsPublisher] = {}
+    transport = PahoMqttTransport(
+        MqttBrokerConfig(client_id="ice-stub-lwt", username="edge-user", password="secret"),
+        lwt_frame_provider=lambda: holder["pub"].lwt_ndeath_frame(),
+        on_unexpected_disconnect=lambda _rc: holder["pub"].mark_session_lost(),
+        client_factory=_make_stub,
+    )
     publisher = SparkplugUnsPublisher(
         enterprise="demo-refining",
         site="site_alpha",
@@ -754,56 +769,102 @@ def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
         host_id="host-1",
         transport=transport,
     )
-    lwt = publisher.lwt_ndeath_frame()
-    assert lwt[0] == "spBv1.0/demo-refining:site_alpha/NDEATH/edge-1"
-    assert lwt[2] is False
-    lwt_contract = SparkplugEdgeSessionContract.model_validate_json(lwt[1])
-    assert lwt_contract.bd_seq == 0
-    assert lwt_contract.seq is None
-    assert lwt_contract.metrics == []
+    holder["pub"] = publisher
 
-    transport_with_lwt = PahoMqttTransport(
-        MqttBrokerConfig(client_id="ice-stub-lwt"),
-        lwt_frame=lwt,
-        client_factory=lambda: stub,
-    )
-    publisher_live = SparkplugUnsPublisher(
-        enterprise="demo-refining",
-        site="site_alpha",
-        edge_node_id="edge-1",
-        host_id="host-1",
-        transport=transport_with_lwt,
-    )
+    with pytest.raises(RuntimeError, match="not connected"):
+        transport.publish("demo/topic", b"payload")
+
     pipeline = HarmonizationPipeline(_flow_rate_mapping(), load_units_yaml(UNITS_YAML))
-    with transport_with_lwt:
-        assert stub.will == (lwt[0], lwt[1], 1, False)
+    # Primary Host STATE comes from the host, never published by stream_observations_to_broker.
+    publisher.on_host_state(
+        SparkplugHostStateContract(host_id="host-1", online=True, timestamp=1764460790000)
+    )
+    with transport:
+        assert clients[-1].auth == ("edge-user", "secret")
+        assert clients[-1].will is not None
+        lwt_s1 = SparkplugEdgeSessionContract.model_validate_json(clients[-1].will[1])
+        assert lwt_s1.bd_seq == 0
         summary = stream_observations_to_broker(
             pipeline=pipeline,
-            publisher=publisher_live,
+            publisher=publisher,
             observations=[
                 RawSiteObservation(
                     site_id="site_alpha",
-                    plc_tag="SITEA.CDU.FI_1001.PV",
+                    plc_tag="DEMO.FLOW.FT_101.PV",
                     raw_value=500.0,
                     raw_status="0x00000000",
                     timestamp_utc_ms=1764460800000,
                 ),
                 RawSiteObservation(
                     site_id="site_alpha",
-                    plc_tag="SITEA.SMR.FI_6001.PV",
+                    plc_tag="DEMO.MASS.FT_201.PV",
                     raw_value=86.4,
                     raw_status="0x00000000",
                     timestamp_utc_ms=1764460860000,
                 ),
             ],
-            host_online_timestamp_utc_ms=1764460790000,
             emit_death_on_complete=True,
         )
-    assert stub.disconnected is True
+    assert clients[-1].disconnected is True
     assert summary.total_observations == 2
     assert summary.published_count == 2
     assert summary.buffered_count == 0
     assert len(summary.unique_uns_topics) == 2
+    # Edge helper must never publish spBv1.0/STATE/*.
+    assert not any(topic.startswith("spBv1.0/STATE/") for topic, _, _, _ in clients[-1].published)
+
+    # Reconnecting session 2 recomputes LWT with bd_seq=1.
+    with transport:
+        assert clients[-1].will is not None
+        lwt_s2 = SparkplugEdgeSessionContract.model_validate_json(clients[-1].will[1])
+        assert lwt_s2.bd_seq == 1
+        # Simulate unexpected drop: connected becomes False and publisher marks session lost.
+        clients[-1].on_disconnect(clients[-1], None, None, 7, None)
+        assert transport.connected is False
+        with pytest.raises(RuntimeError, match="not connected"):
+            transport.publish("demo/topic", b"after-drop")
+
+    # Crash-safe store-and-forward flush: if transport raises mid-flush, remaining buffered items
+    # are NOT lost.
+    class _FailingFlushTransport:
+        def __init__(self, fail_on_ddata: int) -> None:
+            self.ddata_seen = 0
+            self.fail_on_ddata = fail_on_ddata
+
+        def publish(
+            self, topic: str, payload: bytes, *, qos: int = 0, retain: bool = False
+        ) -> None:
+            _ = (payload, qos, retain)
+            if "/DDATA/" in topic:
+                self.ddata_seen += 1
+                if self.ddata_seen == self.fail_on_ddata:
+                    raise RuntimeError("simulated mid-flush broker disconnect")
+
+    flaky_pub = SparkplugUnsPublisher(
+        enterprise="demo-refining",
+        site="site_alpha",
+        edge_node_id="edge-flaky",
+        host_id="host-1",
+        transport=_FailingFlushTransport(fail_on_ddata=2),
+    )
+    for i in range(3):
+        obs = pipeline.conform(
+            RawSiteObservation(
+                site_id="site_alpha",
+                plc_tag="DEMO.FLOW.FT_101.PV",
+                raw_value=100.0 + i,
+                raw_status="0x00000000",
+                timestamp_utc_ms=1764460800000 + i * 60000,
+            )
+        )
+        assert flaky_pub.publish_observation(obs) is False
+    assert flaky_pub.buffered_count == 3
+    with pytest.raises(RuntimeError, match="mid-flush"):
+        flaky_pub.on_host_state(
+            SparkplugHostStateContract(host_id="host-1", online=True, timestamp=1764461000000)
+        )
+    # Item 1 succeeded and popped; items 2 and 3 remain safely buffered.
+    assert flaky_pub.buffered_count == 2
 
     # Unacknowledged publish times out fail-closed.
     slow_transport = PahoMqttTransport(
@@ -816,12 +877,12 @@ def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
 
 
 def test_live_mosquitto_broker_sparkplug_and_retained_uns_roundtrip(tmp_path: Path) -> None:
-    """When mosquitto is installed, verify real MQTT broker Sparkplug + retained UNS delivery."""
+    """Verify real Mosquitto delivery, LWT NDEATH on abort, bdSeq reconnect, & UNS retain."""
     mosquitto_bin = shutil.which("mosquitto")
-    if mosquitto_bin is None and Path("/opt/homebrew/sbin/mosquitto").is_file():
-        mosquitto_bin = "/opt/homebrew/sbin/mosquitto"
-    if mosquitto_bin is None:
-        pytest.skip("mosquitto binary not installed in this environment")
+    for candidate in ("/usr/sbin/mosquitto", "/opt/homebrew/sbin/mosquitto"):
+        if mosquitto_bin is None and Path(candidate).is_file():
+            mosquitto_bin = candidate
+    assert mosquitto_bin is not None, "mosquitto binary must be installed to run live broker test"
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -834,11 +895,10 @@ def test_live_mosquitto_broker_sparkplug_and_retained_uns_roundtrip(tmp_path: Pa
     )
     proc = subprocess.Popen(
         [mosquitto_bin, "-c", str(conf)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     try:
-        # Wait for broker listener socket to accept connections.
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             try:
@@ -849,8 +909,10 @@ def test_live_mosquitto_broker_sparkplug_and_retained_uns_roundtrip(tmp_path: Pa
         else:
             raise TimeoutError(f"mosquitto failed to listen on 127.0.0.1:{port}")
 
+        # 1. Start observer subscriber and wait for SUBACK before any publish.
         live_received: list[tuple[str, bytes, bool]] = []
-        sub_connected = threading.Event()
+        live_lock = threading.Lock()
+        sub_subscribed = threading.Event()
         sub = mqtt.Client(
             callback_api_version=CallbackAPIVersion.VERSION2,
             client_id="ice-live-sub",
@@ -861,124 +923,205 @@ def test_live_mosquitto_broker_sparkplug_and_retained_uns_roundtrip(tmp_path: Pa
             client: Any, _ud: Any, _flags: Any, _rc: Any, _props: Any = None
         ) -> None:
             client.subscribe("#", qos=1)
-            sub_connected.set()
+
+        def _on_sub_ack(_client: Any, _ud: Any, _mid: Any, _rcs: Any, _props: Any = None) -> None:
+            sub_subscribed.set()
 
         def _on_sub_msg(_client: Any, _ud: Any, msg: Any) -> None:
-            live_received.append((msg.topic, bytes(msg.payload), bool(msg.retain)))
+            with live_lock:
+                live_received.append((msg.topic, bytes(msg.payload), bool(msg.retain)))
 
         sub.on_connect = _on_sub_connect
+        sub.on_subscribe = _on_sub_ack
         sub.on_message = _on_sub_msg
         sub.connect("127.0.0.1", port, keepalive=30)
         sub.loop_start()
-        assert sub_connected.wait(timeout=5.0)
-        time.sleep(0.1)
+        assert sub_subscribed.wait(timeout=5.0)
 
+        # 2. Separate Primary Host client publishes retained STATE online (charter §14.1 N4).
+        host_connected = threading.Event()
+        host_client = mqtt.Client(
+            callback_api_version=CallbackAPIVersion.VERSION2,
+            client_id="mosquitto-host-app",
+            protocol=mqtt.MQTTv311,
+        )
+        host_client.on_connect = lambda *_args: host_connected.set()
+        host_client.connect("127.0.0.1", port, keepalive=30)
+        host_client.loop_start()
+        assert host_connected.wait(timeout=5.0)
+
+        host_state_on = SparkplugHostStateContract(
+            host_id="mosquitto-host", online=True, timestamp=1764460790000
+        )
+        info_on = host_client.publish(
+            host_state_on.topic,
+            json.dumps(host_state_on.json_payload, sort_keys=True).encode("utf-8"),
+            qos=1,
+            retain=True,
+        )
+        info_on.wait_for_publish(timeout=5.0)
+
+        # 3. Session 1: edge publisher connects with dynamic LWT provider, streams 2 observations,
+        #    and aborts on a simulated exception so Mosquitto itself fires LWT NDEATH (bdSeq=0).
         pipeline = HarmonizationPipeline(_flow_rate_mapping(), load_units_yaml(UNITS_YAML))
-        lwt_probe = SparkplugUnsPublisher(
+        holder: dict[str, SparkplugUnsPublisher] = {}
+        cfg = MqttBrokerConfig(host="127.0.0.1", port=port, client_id="ice-live-edge")
+        transport = PahoMqttTransport(
+            cfg,
+            lwt_frame_provider=lambda: holder["pub"].lwt_ndeath_frame(),
+            on_unexpected_disconnect=lambda _rc: holder["pub"].mark_session_lost(),
+        )
+        pub = SparkplugUnsPublisher(
             enterprise="demo-refining",
             site="site_alpha",
             edge_node_id="mosquitto-edge-01",
             host_id="mosquitto-host",
-            transport=RecordingMqttTransport(),
+            transport=transport,
         )
-        cfg = MqttBrokerConfig(host="127.0.0.1", port=port, client_id="ice-live-pub")
-        with PahoMqttTransport(cfg, lwt_frame=lwt_probe.lwt_ndeath_frame()) as transport:
-            pub = SparkplugUnsPublisher(
-                enterprise="demo-refining",
-                site="site_alpha",
-                edge_node_id="mosquitto-edge-01",
-                host_id="mosquitto-host",
-                transport=transport,
-            )
-            summary = stream_observations_to_broker(
-                pipeline=pipeline,
-                publisher=pub,
-                observations=[
-                    RawSiteObservation(
-                        site_id="site_alpha",
-                        plc_tag="SITEA.CDU.FI_1001.PV",
-                        raw_value=1000.0,
-                        raw_status="0x00000000",
-                        timestamp_utc_ms=1764460800000,
-                    ),
-                    RawSiteObservation(
-                        site_id="site_alpha",
-                        plc_tag="SITEA.SMR.FI_6001.PV",
-                        raw_value=86.4,
-                        raw_status="0x00000000",
-                        timestamp_utc_ms=1764460860000,
-                    ),
-                ],
-                host_online_timestamp_utc_ms=1764460790000,
-                emit_death_on_complete=True,
-            )
-            assert summary.published_count == 2
+        holder["pub"] = pub
+        pub.on_host_state(host_state_on)
+
+        with pytest.raises(RuntimeError, match="simulated crash"):
+            with transport:
+                summary = stream_observations_to_broker(
+                    pipeline=pipeline,
+                    publisher=pub,
+                    observations=[
+                        RawSiteObservation(
+                            site_id="site_alpha",
+                            plc_tag="DEMO.FLOW.FT_101.PV",
+                            raw_value=1000.0,
+                            raw_status="0x00000000",
+                            timestamp_utc_ms=1764460800000,
+                        ),
+                        RawSiteObservation(
+                            site_id="site_alpha",
+                            plc_tag="DEMO.MASS.FT_201.PV",
+                            raw_value=86.4,
+                            raw_status="0x00000000",
+                            timestamp_utc_ms=1764460860000,
+                        ),
+                    ],
+                )
+                assert summary.published_count == 2
+                raise RuntimeError("simulated crash triggering broker LWT NDEATH")
+
+        # Wait for broker-originated LWT NDEATH (bd_seq=0) to arrive at observer subscriber.
+        ndeath_topic = "spBv1.0/demo-refining:site_alpha/NDEATH/mosquitto-edge-01"
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            with live_lock:
+                if any(t == ndeath_topic for t, _, _ in live_received):
+                    break
+            time.sleep(0.05)
+
+        with live_lock:
+            s1_frames = list(live_received)
+        s1_nbirths = [
+            SparkplugEdgeSessionContract.model_validate_json(p)
+            for t, p, _ in s1_frames
+            if t == "spBv1.0/demo-refining:site_alpha/NBIRTH/mosquitto-edge-01"
+        ]
+        s1_ndeaths = [
+            SparkplugEdgeSessionContract.model_validate_json(p)
+            for t, p, _ in s1_frames
+            if t == ndeath_topic
+        ]
+        assert len(s1_nbirths) == 1 and s1_nbirths[0].bd_seq == 0
+        assert len(s1_ndeaths) == 1 and s1_ndeaths[0].bd_seq == 0 and s1_ndeaths[0].seq is None
+
+        # 4. Session 2 reconnect: dynamic LWT + fresh NBIRTH both carry bd_seq=1.
+        with transport:
+            pub.birth(timestamp_utc_ms=1764460900000)
+            pub.death()
 
         deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline and len(live_received) < 9:
+        while time.monotonic() < deadline:
+            with live_lock:
+                if sum(1 for t, _, _ in live_received if t == ndeath_topic) >= 2:
+                    break
             time.sleep(0.05)
+
+        with live_lock:
+            all_frames = list(live_received)
         sub.disconnect()
         sub.loop_stop()
 
-        received_topics = [topic for topic, _, _ in live_received]
-        assert "spBv1.0/STATE/mosquitto-host" in received_topics
-        assert "spBv1.0/demo-refining:site_alpha/NBIRTH/mosquitto-edge-01" in received_topics
-        assert "spBv1.0/demo-refining:site_alpha/DBIRTH/mosquitto-edge-01/CDU" in received_topics
-        assert "spBv1.0/demo-refining:site_alpha/DDATA/mosquitto-edge-01/CDU" in received_topics
-        assert "spBv1.0/demo-refining:site_alpha/DBIRTH/mosquitto-edge-01/6" in received_topics
-        assert "spBv1.0/demo-refining:site_alpha/DDATA/mosquitto-edge-01/6" in received_topics
-        assert "spBv1.0/demo-refining:site_alpha/NDEATH/mosquitto-edge-01" in received_topics
+        all_nbirths = [
+            SparkplugEdgeSessionContract.model_validate_json(p)
+            for t, p, _ in all_frames
+            if t == "spBv1.0/demo-refining:site_alpha/NBIRTH/mosquitto-edge-01"
+        ]
+        all_ndeaths = [
+            SparkplugEdgeSessionContract.model_validate_json(p)
+            for t, p, _ in all_frames
+            if t == ndeath_topic
+        ]
+        assert [m.bd_seq for m in all_nbirths] == [0, 1]
+        assert [m.bd_seq for m in all_ndeaths] == [0, 1]
 
-        # Late-joining subscriber must receive ONLY retained STATE and retained ISA-95 UNS topics
-        # (zero operational Sparkplug NBIRTH/DBIRTH/DDATA/NDEATH messages retained on broker).
+        # 5. Late-joining subscriber with sentinel barrier proves ONLY STATE and the two ISA-95
+        #    UNS topics are retained on the broker (ZERO retained Sparkplug operational frames).
         late_retained: dict[str, bytes] = {}
-        late_connected = threading.Event()
+        late_sub_ack = threading.Event()
+        sentinel_seen = threading.Event()
         late = mqtt.Client(
             callback_api_version=CallbackAPIVersion.VERSION2,
             client_id="ice-late-sub",
             protocol=mqtt.MQTTv311,
         )
-
-        def _on_late_connect(
-            client: Any, _ud: Any, _flags: Any, _rc: Any, _props: Any = None
-        ) -> None:
-            client.subscribe("#", qos=1)
-            late_connected.set()
+        late.on_connect = lambda c, *_args: c.subscribe("#", qos=1)
+        late.on_subscribe = lambda *_args: late_sub_ack.set()
 
         def _on_late_msg(_client: Any, _ud: Any, msg: Any) -> None:
+            if msg.topic == "test/retained-barrier":
+                sentinel_seen.set()
+                return
             if msg.retain:
                 late_retained[msg.topic] = bytes(msg.payload)
 
-        late.on_connect = _on_late_connect
         late.on_message = _on_late_msg
         late.connect("127.0.0.1", port, keepalive=30)
         late.loop_start()
-        assert late_connected.wait(timeout=5.0)
-        deadline = time.monotonic() + 3.0
-        while time.monotonic() < deadline and len(late_retained) < 3:
-            time.sleep(0.05)
+        assert late_sub_ack.wait(timeout=5.0)
+        # MQTT FIFO guarantees all retained frames arrive before this non-retained barrier.
+        barrier_info = host_client.publish("test/retained-barrier", b"done", qos=1, retain=False)
+        barrier_info.wait_for_publish(timeout=5.0)
+        assert sentinel_seen.wait(timeout=5.0)
         late.disconnect()
         late.loop_stop()
 
         assert set(late_retained) == {
             "spBv1.0/STATE/mosquitto-host",
-            "demo-refining/site_alpha/area-crude/cdu-100/column/CDU/crude-charge-flow",
-            "demo-refining/site_alpha/area-utilities/smr-6/reformer/6/smr-h2-production",
+            "demo-refining/site_alpha/area-flow/unit-flow/column/U-101/feed-vol-flow",
+            "demo-refining/site_alpha/area-mass/unit-mass/reformer/U-201/gas-mass-flow",
         }
-        cdu_uns = json.loads(
+        flow_uns = json.loads(
+            late_retained["demo-refining/site_alpha/area-flow/unit-flow/column/U-101/feed-vol-flow"]
+        )
+        assert flow_uns["unit"] == "MQH"
+        assert flow_uns["value"] == pytest.approx(158.987294928)
+        mass_uns = json.loads(
             late_retained[
-                "demo-refining/site_alpha/area-crude/cdu-100/column/CDU/crude-charge-flow"
+                "demo-refining/site_alpha/area-mass/unit-mass/reformer/U-201/gas-mass-flow"
             ]
         )
-        assert cdu_uns["unit"] == "MQH"
-        assert cdu_uns["value"] == pytest.approx(158.987294928)
-        smr_uns = json.loads(
-            late_retained[
-                "demo-refining/site_alpha/area-utilities/smr-6/reformer/6/smr-h2-production"
-            ]
+        assert mass_uns["unit"] == "KGS"
+        assert mass_uns["value"] == pytest.approx(1.0)
+
+        # Cleanly mark Primary Host offline before tearing down.
+        host_state_off = SparkplugHostStateContract(
+            host_id="mosquitto-host", online=False, timestamp=1764460950000
         )
-        assert smr_uns["unit"] == "KGS"
-        assert smr_uns["value"] == pytest.approx(1.0)
+        info_off = host_client.publish(
+            host_state_off.topic,
+            json.dumps(host_state_off.json_payload, sort_keys=True).encode("utf-8"),
+            qos=1,
+            retain=True,
+        )
+        info_off.wait_for_publish(timeout=5.0)
+        host_client.disconnect()
+        host_client.loop_stop()
     finally:
         proc.terminate()
         try:
