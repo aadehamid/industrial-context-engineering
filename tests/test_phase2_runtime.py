@@ -830,6 +830,7 @@ def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
         def __init__(self, fail_on_ddata: int) -> None:
             self.ddata_seen = 0
             self.fail_on_ddata = fail_on_ddata
+            self.failed_once = False
 
         def publish(
             self, topic: str, payload: bytes, *, qos: int = 0, retain: bool = False
@@ -837,7 +838,8 @@ def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
             _ = (payload, qos, retain)
             if "/DDATA/" in topic:
                 self.ddata_seen += 1
-                if self.ddata_seen == self.fail_on_ddata:
+                if not self.failed_once and self.ddata_seen == self.fail_on_ddata:
+                    self.failed_once = True
                     raise RuntimeError("simulated mid-flush broker disconnect")
 
     flaky_pub = SparkplugUnsPublisher(
@@ -863,8 +865,16 @@ def test_paho_mqtt_transport_stub_and_stream_observations() -> None:
         flaky_pub.on_host_state(
             SparkplugHostStateContract(host_id="host-1", online=True, timestamp=1764461000000)
         )
-    # Item 1 succeeded and popped; items 2 and 3 remain safely buffered.
+    # Item 1 succeeded and popped; items 2 and 3 remain safely buffered and host_online stays False.
     assert flaky_pub.buffered_count == 2
+    assert flaky_pub.host_online is False
+    # Retrying on_host_state(online=True) drains the remaining 2 items and marks host online.
+    retried = flaky_pub.on_host_state(
+        SparkplugHostStateContract(host_id="host-1", online=True, timestamp=1764461060000)
+    )
+    assert retried == 2
+    assert flaky_pub.buffered_count == 0
+    assert flaky_pub.host_online is True
 
     # Unacknowledged publish times out fail-closed.
     slow_transport = PahoMqttTransport(

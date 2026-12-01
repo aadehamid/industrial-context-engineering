@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-11-30 UTC (Generalized ICE contract package `ice-contracts-v1.2.0` and Phase 2 MQTT client transport ready: enterprise-agnostic `mapping-table.schema.json`, 13-unit UNECE Rec 20 `config/mappings/units.yaml` including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`, Sparkplug 3.0.0 & retained ISA-95 UNS schema `config/mappings/sparkplug-uns-contract.schema.json`, SHA-256 manifest `config/mappings/ice-contract-manifest.json`, and `src/scada_harmonizer/runtime/` declarative mapping executor + Sparkplug B 3.0 / retained UNS publisher + `PahoMqttTransport` with live loopback Mosquitto LWT verification and `194` passing tests; Docker Compose Mosquitto ACL/TLS deployment N22 remains next. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-12-01 UTC (Generalized ICE contract package `ice-contracts-v1.2.0` and Phase 2 MQTT client transport ready: enterprise-agnostic `mapping-table.schema.json`, 13-unit UNECE Rec 20 `config/mappings/units.yaml` including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`, Sparkplug 3.0.0 & retained ISA-95 UNS schema `config/mappings/sparkplug-uns-contract.schema.json`, SHA-256 manifest `config/mappings/ice-contract-manifest.json`, and `src/scada_harmonizer/runtime/` declarative mapping executor + Sparkplug B 3.0 / retained UNS publisher + `PahoMqttTransport` with live loopback Mosquitto LWT verification and `194` passing tests; Docker Compose Mosquitto ACL/TLS deployment N22 remains next. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -13,7 +13,7 @@ The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
 [The project charter](docs/LSC-001_Problem_Statement_and_Project_Charter.md)
 defines the project. This file owns continuity and current status.
 
-## 2. Current status (2026-11-30)
+## 2. Current status (2026-12-01)
 
 Dagger v1.0.0-beta.25 wraps the unchanged
 `scripts/check.sh`. Run `./scripts/dagger.sh check --progress plain`.

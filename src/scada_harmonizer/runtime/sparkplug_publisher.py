@@ -143,13 +143,16 @@ class SparkplugUnsPublisher:
         if state.host_id != self._host_id:
             return 0
         was_online = self._host_online
-        self._host_online = state.online
+        if not state.online:
+            self._host_online = False
+            return 0
         flushed = 0
-        if state.online and not was_online and (self._born or self._store_and_forward):
+        if (not was_online or self._store_and_forward) and (self._born or self._store_and_forward):
             # Charter §14.1 N3/N4: host coming online gets a fresh NBIRTH (same bdSeq, seq=0),
             # then DBIRTHs declaring every metric, then buffered historical DDATA in order.
-            # Keep _store_and_forward intact until each DDATA succeeds so a transport failure
-            # mid-flush never drops un-transmitted buffered observations.
+            # Keep _store_and_forward intact until each DDATA succeeds and commit _host_online=True
+            # only after the drain finishes, so a failed flush can retry cleanly without dropping
+            # or stranding buffered samples.
             self.birth(timestamp_utc_ms=state.timestamp)
             queued = list(self._store_and_forward)
 
@@ -204,6 +207,7 @@ class SparkplugUnsPublisher:
                 self._emit_ddata(historical_obs)
                 self._store_and_forward.pop(0)
                 flushed += 1
+        self._host_online = True
         return flushed
 
     def birth(self, *, timestamp_utc_ms: int) -> SparkplugEdgeSessionContract:

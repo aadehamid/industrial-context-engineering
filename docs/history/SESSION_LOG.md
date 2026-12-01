@@ -8,7 +8,7 @@ spans name the original checkout; Markdown links provide current navigation.
 Use the [path map](../DOCUMENT_PATHS.md) to find relocated files. Current status
 and the next build slice are in [HANDOFF.md](../../HANDOFF.md).
 
-### 2026-11-30: `ice-contracts-v1.2.0` UNECE flow-rate units and live Mosquitto MQTT broker transport
+### 2026-12-01: `ice-contracts-v1.2.0` UNECE flow-rate units and live Mosquitto MQTT broker transport
 
 Added official UNECE Rec 20 flow-rate codes `J62` (`bbl/h -> MQH`, factor `0.158987294928`) and
 `L71` (`t/day -> KGS`, factor `1000/86400 = 0.011574074074074073`) to
