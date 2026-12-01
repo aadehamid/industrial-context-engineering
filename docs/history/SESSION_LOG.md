@@ -8,6 +8,19 @@ spans name the original checkout; Markdown links provide current navigation.
 Use the [path map](../DOCUMENT_PATHS.md) to find relocated files. Current status
 and the next build slice are in [HANDOFF.md](../../HANDOFF.md).
 
+### 2026-12-01: `ice-contracts-v1.2.0` UNECE flow-rate units and live Mosquitto MQTT broker transport
+
+Added official UNECE Rec 20 flow-rate codes `J62` (`bbl/h -> MQH`, factor `0.158987294928`) and
+`L71` (`t/day -> KGS`, factor `1000/86400 = 0.011574074074074073`) to
+`src/scada_harmonizer/datagen/plc_mapping/models.py` and `config/mappings/units.yaml` (13 total
+units), bumped the contract package to `ice-contracts-v1.2.0` (`mapping-contracts-v1.2.0`), and
+regenerated `mapping-table.schema.json`, `sparkplug-uns-contract.schema.json`, and
+`ice-contract-manifest.json`. Added `lwt_ndeath_frame()` to `SparkplugUnsPublisher` and built
+`src/scada_harmonizer/runtime/mqtt_broker.py` (`PahoMqttTransport` with `paho-mqtt>=2.1.0`,
+Sparkplug 3.0.0 LWT registration, delivery confirmation, and `stream_observations_to_broker`), plus
+three new unit and live Mosquitto broker integration tests in `tests/test_phase2_runtime.py`
+(total 194 tests).
+
 ### 2026-11-30: `ice-contracts-v1.1.0` generalized mapping contract and Phase 2 runtime
 
 Generalized `SiteBinding.site_id` and `MetricMapping.source_dataset` in

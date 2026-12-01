@@ -1,5 +1,5 @@
 schema_version: "1.0.0"
-contract_release: "mapping-contracts-v1.1.0"
+contract_release: "mapping-contracts-v1.2.0"
 metrics:
   - friendly_name: xmeas_7
     source_dataset: tep

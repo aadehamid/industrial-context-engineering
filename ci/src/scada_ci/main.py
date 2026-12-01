@@ -76,7 +76,11 @@ class ScadaCi:
             dag.container()
             .from_("python:3.13.9-slim-bookworm")
             .with_exec(
-                ["sh", "-c", "apt-get update && apt-get install -y --no-install-recommends git"]
+                [
+                    "sh",
+                    "-c",
+                    "apt-get update && apt-get install -y --no-install-recommends git mosquitto",
+                ]
             )
             .with_file("/usr/local/bin/uv", uv.file("/uv"))
             .with_workdir("/work")

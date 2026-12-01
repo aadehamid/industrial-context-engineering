@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 # polars: wide→long TEP melt and tabular L0 frames (Hamid lock — replaces pandas).
 # pydantic: L0 record validation at the datagen boundary (not mapping-table models).
 dependencies = [
+    "paho-mqtt>=2.1.0",
     "polars>=1.43.2",
     "pydantic>=2",
     "pyyaml>=6.0.4",
