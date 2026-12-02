@@ -1,17 +1,20 @@
-# Industrial data harmonization and contextualization home lab
+# Industrial data harmonization and contextualization engine
 
 This repository (`aadehamid/industrial-context-engineering`, renamed from
-`scada_harmonization` on 2026-11-26) simulates Lagos Specialty Chemicals, a
-manufacturer whose sites represent similar equipment and process data with
-different tags, units, and identities. It turns those differences into a
-governed Sparkplug B Unified Namespace, then connects operational, business,
-and engineering context in a knowledge graph. The Python package name
-(`src/scada_harmonizer/`), the live R2 prefix (`lagos-chem-l0/`), and the
-Eraser workspace (`scada_harmonization`) stay unchanged.
+`scada_harmonization` on 2026-11-26) provides an enterprise-agnostic industrial
+OT harmonization and contextualization engine (`ice-contracts-v1.2.0` and the
+Phase 2 Sparkplug B 3.0 / retained ISA-95 Unified Namespace runtime). It turns
+site-specific tags, units, and identities into a governed Sparkplug B Unified
+Namespace, then connects operational, business, and engineering context in a
+knowledge graph. The Python package name (`src/scada_harmonizer/`) and the
+Eraser workspace (`scada_harmonization`) stay unchanged. The historical Phase 1
+Lagos Specialty Chemicals (LSC) bucket (`lagos-chem-l0`) was retired on
+2026-11-27 under PPC `ADR-0057`; the remaining in-repo LSC and TEP files serve
+strictly as fast unit-test fixtures and historical home-lab learning material.
 
-The lab is a learning environment and architecture prototype. Only the physical
-Level 0 data is synthetic. The software above it exercises real protocols,
-services, and data contracts.
+The lab is a learning environment and reusable architecture engine. Only the
+physical Level 0 fixtures are synthetic. The software above them exercises real
+protocols, services, and data contracts.
 
 ## Start here
 
@@ -35,32 +38,38 @@ to that work. See [the engineering record](docs/LSC-007_Unit_100_Engineering_Rec
 and [the Level 0 contract](docs/LSC-004_Level_0_Contract.md).
 
 The drawing-to-graph learning path is defined in charter section 8, Phase 5b.1.
-The related private project `aadehamid/engineering-drawing-intelligence`
+The companion repository `aadehamid/engineering-drawing-intelligence`
 (formerly `aadehamid/Engineering_Drawing_to_Graph`) adds an authoring-system
 backend route; it is a separate project, not a dependency.
 
 ## Relationship to Pearland Petroleum Corporation (PPC)
 
-Lagos Specialty Chemicals (LSC) and its R2 bucket (`lagos-chem-l0/`) remain this
-repository's standalone home-lab scenario through Phase 7. Across the broader
-five-repository downstream ecosystem (`enterprise-performance-model`,
-`enterprise-context-engineering`, `industrial-context-engineering`,
-`engineering-drawing-intelligence`, and `pearland-petroleum-corporation`),
-`aadehamid/pearland-petroleum-corporation` owns the single canonical enterprise
-world model (Refinery A v1; architecture reconciled at `f3086f7862c2cfd75c29ed0c48ed5ead4f513d1f`
-and renamed sister-repository links landed in PR #12 at `ebc226f7da52c1a34b32af2ac2acea16b88d5183`,
-[ADR-0041](https://github.com/aadehamid/pearland-petroleum-corporation/blob/ebc226f7da52c1a34b32af2ac2acea16b88d5183/docs/adr/0041-function-first-lean-core-enabling-stack.md),
-[ADR-0042](https://github.com/aadehamid/pearland-petroleum-corporation/blob/ebc226f7da52c1a34b32af2ac2acea16b88d5183/docs/adr/0042-provisional-adapters-for-upstream-repositories.md),
-and [ADR-0053](https://github.com/aadehamid/pearland-petroleum-corporation/blob/ebc226f7da52c1a34b32af2ac2acea16b88d5183/docs/adr/0053-legacy-data-quarantine-and-world-export-bundle.md)).
-PPC integrates this repository's L0 contracts through a commit-pinned
-provisional adapter (`ADR-0042`), isolates hidden world truth under
-`evaluation/hidden/`, and plans to publish Refinery A's coherent `observable/`
-OT L0 streams and native tag schedule via `WorldExportBundle` in `WP-8B`
-(`ADR-0053`). Under `ADR-0053`, PPC inventories existing R2 prefixes
-(`lagos-chem-l0/`) as `LEGACY_PRE_WORLD_MODEL` without moving or deleting live
-prefixes unless the owner approves each prefix explicitly after PPC `WP-1`
-passes. See
-[LSC-REF-001](docs/LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md#2026-11-26-ppc-baseline-update).
+Across the five-repository downstream ecosystem (`enterprise-performance-model`,
+`pearland-petroleum-corporation`, `industrial-context-engineering`,
+`engineering-drawing-intelligence`, and `enterprise-context-engineering`),
+`aadehamid/enterprise-performance-model` (`EPM`) owns the company-agnostic
+downstream refining ontology (`ds-business-process/1.0`, pending upstream
+release), and `aadehamid/pearland-petroleum-corporation` (`PPC`) owns the
+single canonical synthetic downstream enterprise world model (Refinery A, and
+will specialize `EPM`'s ontology once `ds-business-process/1.0` is released).
+`ICE` remains an enterprise-agnostic reusable engine with no hardcoded `PPC`
+data or private credentials; `PPC` serves as its realistic integration testbed.
+
+Per the owner's 2026-11-30 ruling and 2026-12-02 ecosystem alignment, Lagos
+Specialty Chemicals (`LSC`) is retired as a competing synthetic enterprise
+world. The legacy Cloudflare R2 bucket `lagos-chem-l0` was inventoried and
+retired on 2026-11-27 under PPC `ADR-0057`, which separated PPC storage into
+observable (`pearland-petroleum-corp`) and hidden-truth
+(`pearland-petroleum-hidden`) buckets. In-repo Phase 1 `LSC` and `TEP` files
+(`config/mappings/unit100_pt101.yaml`, `tests/fixtures/datagen/`) stay strictly
+as fast standalone unit-test fixtures and historical home-lab learning material.
+
+`PPC` now publishes coherent Refinery A `WorldExportBundle` v1/v2 artifacts and
+adopted approved `ice-contracts-v1.2.0` (replacing its earlier provisional
+`ADR-0042` adapter), verifying all 22 Refinery A frozen OT tags across 7 native
+units against `ICE`'s 13-unit UNECE Rec 20 table and live Mosquitto transport.
+See
+[LSC-REF-001](docs/LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md#2026-12-02-ppc-canonical-world-model-and-ice-contracts-v120-alignment).
 
 ## Repository layout
 

@@ -137,4 +137,13 @@ B on OT, Git Turtle with `pyshacl` projected to Neo4j Community, and a planned
 two-part `WorldExportBundle` handoff (`observable/` vs `hidden_truth/` under
 `evaluation/hidden/`) in `WP-8B`. See the 2026-11-26 update in
 [LSC-REF-001](LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md#2026-11-26-ppc-baseline-update).
-No PPC runtime was executed for this update.
+On 2026-12-02, cross-repository documentation aligned around the unified
+five-repository model (`EPM -> PPC -> {ICE, EDI, ECE}`): `PPC` now publishes
+`WorldExportBundle` v1/v2 `observable/` OT streams to `pearland-petroleum-corp`
+(with hidden truth isolated in `pearland-petroleum-hidden` and legacy bucket
+`lagos-chem-l0` retired on 2026-11-27 under `ADR-0057`) and adopted approved
+`ice-contracts-v1.2.0` (replacing the earlier provisional `ADR-0042` adapter),
+verifying all 22 Refinery A frozen OT tags across 7 native units and live
+Mosquitto Sparkplug B / retained ISA-95 UNS publication. See the 2026-12-02
+alignment in
+[LSC-REF-001](LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md#2026-12-02-ppc-canonical-world-model-and-ice-contracts-v120-alignment).
