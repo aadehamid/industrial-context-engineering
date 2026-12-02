@@ -185,8 +185,8 @@ class InMemoryHistorianSink:
             self._telemetry[key] = record
             inserted = True
 
-        # Charter §14 N9/N12: `current_state` ignores historical replays and never regresses time.
-        if not record.is_historical:
+        # Charter §14 N9/N12: `current_state` ignores duplicate and historical replays.
+        if inserted and not record.is_historical:
             existing = self._current_state.get(record.metric_id)
             if existing is None or record.ts_utc_ms >= existing.ts_utc_ms:
                 self._current_state[record.metric_id] = CurrentMetricState(
@@ -354,7 +354,7 @@ class TimescaleDbHistorianSink:
         with self._conn.cursor() as cur:
             cur.execute(sql_returning, params)
             inserted = cur.fetchone() is not None
-            if not record.is_historical:
+            if inserted and not record.is_historical:
                 cur.execute(
                     "INSERT INTO ts_historian.current_state "
                     "(metric_id, ts, value, unece_unit, quality, quality_reason, "

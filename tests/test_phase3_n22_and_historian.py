@@ -239,7 +239,7 @@ def test_formal_historian_n9_n10_n11_invariants_across_random_and_exhaustive_tra
         assert first == ((ts, metric_id) not in expected_unique_keys)
         expected_unique_keys.add((ts, metric_id))
 
-        if not is_hist:
+        if first and not is_hist:
             prev = max_live_ts.get(metric_id, -1)
             if ts >= prev:
                 max_live_ts[metric_id] = ts
@@ -497,7 +497,7 @@ def test_docker_compose_timescaledb_and_grafana_n22_n11_structure() -> None:
     dash = json.loads(GRAFANA_DASH_PATH.read_text(encoding="utf-8"))
     assert len(dash["panels"]) == 4
     sql_panels = [p["targets"][0]["rawSql"] for p in dash["panels"]]
-    assert any("gapfilled_series" in s for s in sql_panels)
+    assert any("gapfilled_series" in s and "ts_historian.current_state" in s for s in sql_panels)
     assert any("alarms_per_10m" in s for s in sql_panels)
 
     # Verify docker/mosquitto/entrypoint.sh fails closed when required env vars are absent.
@@ -573,9 +573,11 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
     assert ts_sink.insert_telemetry(hist_rec) is True
     assert not any("ts_historian.current_state" in q for q, _ in conn.log)
 
-    # Duplicate telemetry returns False (ON CONFLICT DO NOTHING returned no row).
+    # Duplicate telemetry returns False (ON CONFLICT DO NOTHING) and must not touch current_state.
+    conn.log.clear()
     conn.next_row = None
-    assert ts_sink.insert_telemetry(live_rec) is False
+    assert ts_sink.insert_telemetry(live_rec.model_copy(update={"value": 9999.0})) is False
+    assert not any("ts_historian.current_state" in q for q, _ in conn.log)
     assert (
         ts_sink.mark_node_stale(
             source_group_id="enterprise:site_a", source_node_id="site_a-edge", ts_utc_ms=20_000
@@ -642,8 +644,9 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
     ).encode("utf-8")
     assert consumer.process_mqtt_frame(m, live_hi) == 1
     assert consumer.process_mqtt_frame(m, live_lo) == 1
-    # Duplicate (ts=2000, m) is dropped idempotently AND must not fire a third alarm event!
+    # Duplicate (ts=2000, m) is dropped idempotently without mutating current_state or alarms!
     assert consumer.process_mqtt_frame(m, dup_ts_hi) == 0
+    assert mem.current_state[m].value == pytest.approx(50.0)
     assert [e.alarm_state for e in mem.events] == [AlarmState.UNACK_ALARM, AlarmState.RTN_UNACK]
 
     # N11 boundary lookback/lookahead on empty windows (change-only data).

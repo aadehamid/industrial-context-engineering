@@ -17,7 +17,7 @@
         {
           "refId": "A",
           "format": "time_series",
-          "rawSql": "SELECT g.bucket AS time, r.metric_id AS metric, g.value AS value FROM ts_historian.metric_registry r CROSS JOIN LATERAL ts_historian.gapfilled_series(r.metric_id, $__timeFrom(), $__timeTo(), INTERVAL '1 minute') g ORDER BY g.bucket"
+          "rawSql": "SELECT g.bucket AS time, m.metric_id AS metric, g.value AS value FROM (SELECT metric_id FROM ts_historian.current_state UNION SELECT metric_id FROM ts_historian.metric_registry) m CROSS JOIN LATERAL ts_historian.gapfilled_series(m.metric_id, $__timeFrom(), $__timeTo(), INTERVAL '1 minute') g ORDER BY g.bucket"
         }
       ]
     },
