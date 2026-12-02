@@ -11,20 +11,28 @@
 > [`LSC-006_Phase_1_Datasheet.md`](LSC-006_Phase_1_Datasheet.md). Contract:
 > [`LSC-004_Level_0_Contract.md`](LSC-004_Level_0_Contract.md). **IIoT correction:** the Kaggle
 > file is snapshot-per-machine; the 1 s class is the generated P-101 / K-201 stream (see below).
-> **Cloudflare R2:** one bucket per project; this lab uses `lagos-chem-l0`. Locked
-> tree and connection block live in LSC-005_Phase_1_Data_Record.md.
+> **Cloudflare R2:** Phase 1 historically used `lagos-chem-l0` (inventoried and
+> retired on 2026-11-27 under PPC `ADR-0057`). The historical locked tree and
+> connection block remain recorded in `LSC-005_Phase_1_Data_Record.md`.
 >
-> **Cross-repository world-model boundary (2026-11-26):** `lagos-chem-l0` serves
-> this lab's standalone Lagos Specialty Chemicals (LSC) scenario and stays
-> untouched. For the integrated downstream refinery ecosystem,
-> `aadehamid/pearland-petroleum-corporation` (`f3086f7862c2cfd75c29ed0c48ed5ead4f513d1f`,
-> renamed sister links in PR #12 at `ebc226f7da52c1a34b32af2ac2acea16b88d5183`;
-> `ADR-0040`, `ADR-0041`, `ADR-0053`) owns the single canonical Refinery A v1
-> enterprise world model, isolates hidden world truth under `evaluation/hidden/`,
-> and plans to export Refinery A's `observable/` OT L0 streams and native tag
-> schedule in `WorldExportBundle` (`WP-8B`) without writing into
-> `lagos-chem-l0`. See
-> [`LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md`](LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md#2026-11-26-ppc-baseline-update).
+> **Cross-repository world-model boundary (2026-11-26, superseded 2026-12-02):**
+> At the 2026-11-26 baseline, `lagos-chem-l0` served this lab's standalone
+> Lagos Specialty Chemicals (LSC) scenario while `PPC` planned `WorldExportBundle`
+> in `WP-8B`.
+>
+> **Ecosystem world-model alignment (2026-12-02):** Under PPC `ADR-0057`
+> (2026-11-27), Cloudflare R2 was separated into operational observable
+> (`pearland-petroleum-corp`) and restricted hidden-truth
+> (`pearland-petroleum-hidden`) buckets, and the legacy `lagos-chem-l0` bucket
+> was inventoried and retired. Per the owner's 2026-11-30 ruling and 2026-12-02
+> five-repository alignment (`EPM -> PPC -> {ICE, EDI, ECE}`), pre-PPC synthetic
+> data is retired as enterprise truth: `aadehamid/pearland-petroleum-corporation`
+> owns the single canonical Refinery A synthetic world model, publishes
+> `WorldExportBundle` v1/v2 `observable/` OT streams, and consumes approved
+> `ice-contracts-v1.2.0` across all 22 frozen Refinery A OT tags. The LSC and
+> TEP pipeline documented below remains preserved as standalone unit-test and
+> historical home-lab learning material. See
+> [`LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md`](LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md#2026-12-02-ppc-canonical-world-model-and-ice-contracts-v120-alignment).
 
 This strategy explains how benchmark data and generated signals represent the
 same process through different site dialects. L0 supplies the synthetic physical
@@ -34,9 +42,21 @@ shapes; the Phase 1 record and datasheet own persistence evidence.
 
 ## Cloudflare R2
 
-Durable Phase 1 data lives in Cloudflare R2. The pattern is **one bucket per project**. This project's bucket is `lagos-chem-l0`. Connection settings (account, endpoint, region `auto`, signature `s3v4`, boto3) are shared across Hamid's projects and are recorded with the locked prefix tree in [`LSC-005_Phase_1_Data_Record.md`](LSC-005_Phase_1_Data_Record.md) under **Cloudflare R2 (durable store)**. Do not invent a second bucket for this lab. Do not write other projects into this one.
+Durable Phase 1 LSC data historically lived in Cloudflare R2 bucket
+`lagos-chem-l0`, which was inventoried (18 objects, `2,744,948,808` bytes) and
+retired on 2026-11-27 under PPC `ADR-0057`. For the five-repository ecosystem,
+observable PPC Refinery A exports live in `pearland-petroleum-corp` and hidden
+truth is isolated in `pearland-petroleum-hidden`. The historical Phase 1
+connection settings (account, endpoint, region `auto`, signature `s3v4`, boto3)
+and prefix tree remain recorded in
+[`LSC-005_Phase_1_Data_Record.md`](LSC-005_Phase_1_Data_Record.md) under
+**Cloudflare R2 (durable store)**.
 
-The locked prefix tree for this operational-technology (OT) / industrial-IoT warehouse is the OT prefixes below (`raw/`, `cache/`, and `notes/`). The live `lagos-chem-l0` bucket also holds keys outside that locked OT tree: root `CACHE_NOTES.md`, root `DOWNLOAD_NOTES.md`, and prefix `_hermes-connectivity-tests/`. Those keys are not part of the locked OT tree.
+The historical locked prefix tree for that Phase 1 OT / industrial-IoT
+warehouse used the prefixes below (`raw/`, `cache/`, and `notes/`). Before
+retirement, `lagos-chem-l0` also held keys outside that OT tree: root
+`CACHE_NOTES.md`, root `DOWNLOAD_NOTES.md`, and prefix
+`_hermes-connectivity-tests/`.
 
 ```
 lagos-chem-l0/

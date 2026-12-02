@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-12-01 UTC (Generalized ICE contract package `ice-contracts-v1.2.0` and Phase 2 MQTT client transport ready: enterprise-agnostic `mapping-table.schema.json`, 13-unit UNECE Rec 20 `config/mappings/units.yaml` including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`, Sparkplug 3.0.0 & retained ISA-95 UNS schema `config/mappings/sparkplug-uns-contract.schema.json`, SHA-256 manifest `config/mappings/ice-contract-manifest.json`, and `src/scada_harmonizer/runtime/` declarative mapping executor + Sparkplug B 3.0 / retained UNS publisher + `PahoMqttTransport` with live loopback Mosquitto LWT verification and `194` passing tests; Docker Compose Mosquitto ACL/TLS deployment N22 remains next. Owner ruled on 2026-11-30 that pre-PPC synthetic data in sibling repos is no longer valid because it predates the PPC canonical world model; `unit100_pt101.yaml` and legacy Phase 1 fixtures stay strictly unit-test fixtures. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-12-02 UTC (Generalized ICE contract package `ice-contracts-v1.2.0` and Phase 2 MQTT client transport ready: enterprise-agnostic `mapping-table.schema.json`, 13-unit UNECE Rec 20 `config/mappings/units.yaml` including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`, Sparkplug 3.0.0 & retained ISA-95 UNS schema `config/mappings/sparkplug-uns-contract.schema.json`, SHA-256 manifest `config/mappings/ice-contract-manifest.json`, and `src/scada_harmonizer/runtime/` declarative mapping executor + Sparkplug B 3.0 / retained UNS publisher + `PahoMqttTransport` with live loopback Mosquitto LWT verification and `194` passing tests; Docker Compose Mosquitto ACL/TLS deployment N22 remains next. Documentation aligned on 2026-12-02 around the five-repository ecosystem model (`EPM -> PPC -> {ICE, EDI, ECE}`): PPC adopted approved `ice-contracts-v1.2.0` across all 22 Refinery A frozen OT tags, retired legacy bucket `lagos-chem-l0` under PPC `ADR-0057`, and serves as ICE's canonical synthetic refinery testbed; `unit100_pt101.yaml` and Phase 1 LSC/TEP fixtures stay strictly standalone unit-test and historical home-lab fixtures. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -13,7 +13,19 @@ The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
 [The project charter](docs/LSC-001_Problem_Statement_and_Project_Charter.md)
 defines the project. This file owns continuity and current status.
 
-## 2. Current status (2026-12-01)
+## 2. Current status (2026-12-02)
+
+Ecosystem alignment (2026-12-02): `README.md`, `LSC-REF-001`, `LSC-003`, and
+`LSC-REG-002` now align around the unified five-repository model (`EPM -> PPC ->
+{ICE, EDI, ECE}`). `EPM` owns the company-agnostic downstream refining ontology
+(`ds-business-process/1.0`, pending upstream release), `PPC` owns the single
+canonical synthetic Refinery A world model and publishes `WorldExportBundle`
+v1/v2 `observable/` OT streams to `pearland-petroleum-corp` (isolating hidden
+truth in `pearland-petroleum-hidden` and retiring `lagos-chem-l0` on 2026-11-27
+under `ADR-0057`), and `PPC` adopted approved `ice-contracts-v1.2.0` across all
+22 Refinery A frozen OT tags over live Mosquitto transport. `ICE` remains
+enterprise-agnostic; in-repo Phase 1 `LSC` and `TEP` fixtures stay strictly as
+fast unit-test and historical home-lab fixtures.
 
 Dagger v1.0.0-beta.25 wraps the unchanged
 `scripts/check.sh`. Run `./scripts/dagger.sh check --progress plain`.
@@ -53,12 +65,12 @@ in `54500d7`; the bot cleared the fixed head ("Clean on `54500d72`", COMMENTED 0
 > `AGENTS.md` point here rather than restating it, because three copies drifted:
 > they quoted `main` at two different commits while the truth was a third.
 
-**Phase: Phase 1 L0 is on `main`. Warehouse is wide Parquet on R2 `lagos-chem-l0`. 1 s machine
+**Phase: `ice-contracts-v1.2.0` and Phase 2 runtime (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`) are on `main`; Phase 1 L0 code remains on `main` as standalone unit-test code (historical R2 bucket `lagos-chem-l0` was retired on 2026-11-27 under PPC `ADR-0057`). 1 s machine
 stream landed (#33). Unit 100 Rev B one-pager + 59-row tag list landed (#35). The figures tool
 landed (#46). PR #57 merged: charter §12 #13 amendment splits Plane 3 into three roles
 (catalog = OpenMetadata 2.x; ontology authoring = RDF/OWL + SHACL validated by Apache-2.0
 `pyshacl`; runtime graph = Neo4j fed from the SHACL-validated TTL via BSD-3-Clause `rdflib`
-→ Cypher `MERGE`). First locked mapping slice (`xmeas_7` / `PT-101` × 4 sites in `config/mappings/unit100_pt101.yaml` + N18 `units.yaml` + Pydantic contract models) is implemented; remaining 58 rows and Sparkplug stay staged. Walkthrough is a parallel
+→ Cypher `MERGE`). Generalized mapping + Sparkplug/UNS contracts (`ice-contracts-v1.2.0`, 13 UNECE Rec 20 units) and live loopback Mosquitto transport landed (#75, #76); Docker Compose Mosquitto N22 ACLs and Phase 3+ consumers stay staged. Walkthrough is a parallel
 path, not a gate. Cursor remains at §0.2.**
 
 **The `main` tip is deliberately not pinned in this file.** It moves on every merge, and a pin here
@@ -112,8 +124,8 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 |------|---------|
 | `main` HEAD | Run `scripts/facts.py main` — not `head`, which reports the branch you are on. Not pinned here: it moves on every merge |
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
-| Warehouse | R2 `lagos-chem-l0` wide Parquet, zstd, melt-on-read. 17 objects listed 2026-08-20 |
-| R2 object I/O | Works from Cursor Cloud env secrets (`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`). No package reader yet. Do not write warehouse objects. |
+| Warehouse | Historical R2 `lagos-chem-l0` bucket (18 objects, `2,744,948,808` bytes) was inventoried and retired on 2026-11-27 under PPC `ADR-0057`; observable PPC Refinery A exports live in `pearland-petroleum-corp` |
+| R2 object I/O | Historical R2 `lagos-chem-l0` retired (`ADR-0057`). No package R2 reader yet; future observable OT reads target consumer observable buckets (for PPC, `pearland-petroleum-corp`), never hidden-truth buckets |
 | Tests | **194 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT test uses loopback `127.0.0.1` Mosquitto), no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` (pre-PPC synthetic data superseded as enterprise truth per 2026-11-30 owner ruling; kept as unit-test code) |
 | Reusable contracts (`ice-contracts-v1.2.0`) & Phase 2 runtime | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py`, `runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}` |
@@ -133,7 +145,8 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 ### 2.1 Two leftover tracks — do not mix them
 
 **Track A — L0 / ingestion (DONE).** Generate → melt → augment → replay is on
-`main`. Warehouse bytes are on R2. The 59 `plant_data_name`s in
+`main` (retained as standalone unit-test code; the historical `lagos-chem-l0` R2
+bucket was retired on 2026-11-27 under PPC `ADR-0057`). The 59 `plant_data_name`s in
 `tests/fixtures/datagen/pid/tag_schedule.csv` **are** the L0 names
 (`xmeas_*`, `xmv_*`, `P-101/…`, `K-201/…`, `xv_feed`). CI pins the PDF hash
 and the 59-name set. You can continue the OT build without more drawings.
@@ -248,12 +261,15 @@ Walkthrough remains a parallel path at §0.2. Cursor: `docs/LSC-009_Walkthrough_
 Original Eraser `MgnB91QGOhX8xWiKeaAK` stays the lock target. Packed L0 cuts live in
 §2 of this file, not drawn. The N8 fast-class hole is closed (`#33`).
 
-**Not now (unless Hamid redirects):** Diagram 1 lock, Sparkplug, second plant,
+**Not now (unless Hamid redirects):** Diagram 1 lock, second plant,
 DEXPI rebuild, extra P&ID pages, Eraser copy, R2 melt-on-read client in the
-package.
+package. (Phase 2 Sparkplug B / retained UNS publisher and loopback Mosquitto
+transport are already on `main`; Docker Compose Mosquitto N22 ACL deployment is next.)
 
-Warehouse reminder (not the next piece): R2 `lagos-chem-l0`, wide Parquet, melt-on-read.
-Details in `docs/LSC-005_Phase_1_Data_Record.md` and `docs/LSC-006_Phase_1_Datasheet.md`.
+Historical warehouse note (not the next piece): R2 `lagos-chem-l0` (wide
+Parquet, melt-on-read) was inventoried and retired on 2026-11-27 under PPC
+`ADR-0057`. Historical Phase 1 details remain in
+`docs/LSC-005_Phase_1_Data_Record.md` and `docs/LSC-006_Phase_1_Datasheet.md`.
 
 **Walkthrough kickoff (when that parallel session runs):** *"Read `docs/LSC-008_End_to_End_Walkthrough.md` (the script),
 `docs/LSC-009_Walkthrough_Progress.md` (the cursor), and `docs/LSC-010_Learning_Log.md` (notes so far). We are

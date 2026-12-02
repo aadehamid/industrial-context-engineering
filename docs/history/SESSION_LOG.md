@@ -1032,3 +1032,32 @@ renamed sister links in PR #12 at `ebc226f`) owns the canonical Refinery A v1
 enterprise world model and two-part `WorldExportBundle` (`observable/` vs
 `hidden_truth/` under `evaluation/hidden/`), while LSC and `lagos-chem-l0/` stay
 this repository's independent standalone home-lab dataset.
+
+---
+
+## 2026-12-02 — Ecosystem documentation alignment around PPC canonical world model
+
+Updated `README.md`, `HANDOFF.md`, `docs/LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md`,
+`docs/LSC-003_Synthetic_Data_Generation_Strategy.md`, and
+`docs/LSC-REG-002_Source_and_Integration_Register.md` to reflect the owner's
+2026-11-30 ruling and 2026-12-02 five-repository ecosystem alignment
+(`EPM -> PPC -> {ICE, EDI, ECE}`):
+
+- `aadehamid/enterprise-performance-model` (`EPM`) owns the company-agnostic
+  downstream refining ontology (`ds-business-process/1.0`, pending upstream
+  release); `aadehamid/pearland-petroleum-corporation` (`PPC`) owns the single
+  canonical synthetic downstream enterprise world model (Refinery A) and will
+  specialize `EPM`'s ontology once released.
+- `PPC` adopted approved `ice-contracts-v1.2.0` (replacing its earlier
+  provisional `ADR-0042` adapter), verified all 22 Refinery A frozen OT tags
+  across 7 native units against `ICE`'s 13-unit UNECE Rec 20 table and live
+  Mosquitto transport, and published `WorldExportBundle` v1/v2 `observable/`
+  streams to `pearland-petroleum-corp` while isolating hidden truth in
+  `pearland-petroleum-hidden` (`ADR-0057`).
+- Legacy Cloudflare R2 bucket `lagos-chem-l0` (18 objects, `2,744,948,808`
+  bytes) was inventoried and retired on 2026-11-27 under PPC `ADR-0057`.
+  In-repo Phase 1 `LSC` and `TEP` files stay strictly as fast standalone
+  unit-test fixtures and historical home-lab learning material.
+- Updated `README.md` reference to `aadehamid/engineering-drawing-intelligence`
+  from "private project" to "companion repository" so documentation does not
+  hardcode repository visibility state.

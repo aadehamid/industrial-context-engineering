@@ -37,6 +37,19 @@ rows below.
 This update records PPC's current design for alignment only. It does not amend
 this repository's approved charter choices or adopt new dependencies.
 
+### 2026-12-02 PPC canonical world-model and ice-contracts-v1.2.0 alignment
+
+Four developments supersede the provisional adapter, `WP-8B` planning, and
+`lagos-chem-l0` retention statements in the 2026-11-26 note above:
+
+- Five-repository ecosystem alignment (`EPM -> PPC -> {ICE, EDI, ECE}`): `enterprise-performance-model` (`EPM`) owns the company-agnostic downstream refining ontology (`ds-business-process/1.0`, pending upstream release), `pearland-petroleum-corporation` (`PPC`) owns the single canonical synthetic downstream enterprise world model (Refinery A, and will specialize `EPM`'s ontology once released), and `ICE` remains an enterprise-agnostic reusable engine using `PPC` as its realistic integration testbed.
+- Two-bucket R2 isolation and legacy bucket retirement (`PPC` `ADR-0057`, 2026-11-27): `PPC` separated Cloudflare R2 into an operational observable bucket (`pearland-petroleum-corp`) and a restricted hidden-truth bucket (`pearland-petroleum-hidden`), inventoried all 18 objects in `lagos-chem-l0` (`2,744,948,808` bytes), and retired the `lagos-chem-l0` bucket.
+- Retirement of pre-PPC synthetic worlds (owner ruling 2026-11-30; ecosystem alignment 2026-12-02): pre-PPC synthetic data in sibling repositories is no longer enterprise truth. In-repo Phase 1 `LSC` and `TEP` files (`config/mappings/unit100_pt101.yaml`, `tests/fixtures/datagen/`) stay strictly as fast unit-test fixtures and historical home-lab learning material.
+- Approved `ice-contracts-v1.2.0` adoption and published `WorldExportBundle`: `PPC` now publishes `WorldExportBundle` v1/v2 artifacts and adopted approved `ice-contracts-v1.2.0` (replacing its earlier `ADR-0042` provisional commit-pin adapter), verifying all 22 Refinery A frozen OT tags across 7 native units against `ICE`'s 13-unit UNECE Rec 20 table and live Mosquitto transport.
+
+This alignment records cross-repository boundaries and does not amend approved
+charter decisions in `LSC-001` or add runtime dependencies on `PPC`.
+
 Reuse an existing shared choice first. For a missing capability, assess the PPC
 component before proposing a substitute. Keep the lab's real-protocol exercises,
 zone boundaries, deterministic transforms, and learning sequence. A component
@@ -49,7 +62,7 @@ this comparison adds no dependency or installation.
 
 | Shared component | LSC responsibility | Existing authority |
 | --- | --- | --- |
-| Cloudflare R2 | Durable L0 warehouse; keep the existing project bucket | LSC-005 and LSC-006 |
+| Cloudflare R2 | Historical Phase 1 L0 warehouse (`lagos-chem-l0` retired 2026-11-27 under PPC `ADR-0057`); future observable OT exports come from PPC's `pearland-petroleum-corp` bucket | LSC-005, LSC-006, and PPC ADR-0057 |
 | PostgreSQL | Plant transactional source and separate IT-side ODS | Charter sections 4 and 14 N16 |
 | ERPNext | Curated enterprise records and the order-to-cash thread | Sections 6, 8, and decision 18 |
 | Debezium and Kafka | Log-based CDC and enterprise event transport | Phase 5a; section 14 N26 |
