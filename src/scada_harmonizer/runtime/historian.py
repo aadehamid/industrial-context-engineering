@@ -630,6 +630,9 @@ class SparkplugHistorianConsumer:
         self._alarm_engine = alarm_engine
         # Track active bdSeq per (group_id, edge_node_id) so stale/old-session NDEATH is ignored.
         self._active_bd_seq: dict[tuple[str, str], int] = {}
+        # Latch offline nodes/devices on NDEATH/DDEATH until a fresh NBIRTH/DBIRTH arrives (N10).
+        self._dead_nodes: set[tuple[str, str]] = set()
+        self._dead_devices: set[tuple[str, str, str]] = set()
         # Map (group_id, device_id) -> owning edge_node_id from Sparkplug DBIRTH/DDATA.
         self._device_owner: dict[tuple[str, str], str] = {}
         # Track declared metric aliases per (group_id, edge_node_id, device_id).
@@ -651,11 +654,13 @@ class SparkplugHistorianConsumer:
 
         if frame.msg_type == SparkplugMessageType.NBIRTH:
             self._active_bd_seq[node_key] = frame.bd_seq
+            self._dead_nodes.discard(node_key)
             return 0
 
         if frame.msg_type == SparkplugMessageType.NDEATH:
             active_bd = self._active_bd_seq.get(node_key)
             if active_bd is None or active_bd == frame.bd_seq:
+                self._dead_nodes.add(node_key)
                 self._sink.mark_node_stale(
                     source_group_id=frame.group_id,
                     source_node_id=frame.edge_node_id,
@@ -666,6 +671,7 @@ class SparkplugHistorianConsumer:
 
         if frame.msg_type == SparkplugMessageType.DDEATH:
             if frame.device_id is not None:
+                self._dead_devices.add((frame.group_id, frame.edge_node_id, frame.device_id))
                 self._sink.mark_device_stale(
                     source_group_id=frame.group_id,
                     source_node_id=frame.edge_node_id,
@@ -681,6 +687,8 @@ class SparkplugHistorianConsumer:
         device_id = frame.device_id or frame.edge_node_id
         self._device_owner[(frame.group_id, device_id)] = frame.edge_node_id
         dev_key = (frame.group_id, frame.edge_node_id, device_id)
+        if frame.msg_type == SparkplugMessageType.DBIRTH:
+            self._dead_devices.discard(dev_key)
         alias_map = self._aliases.setdefault(dev_key, {})
 
         for item in frame.metrics:
@@ -711,7 +719,12 @@ class SparkplugHistorianConsumer:
         )
         raw = json.loads(payload.decode("utf-8"))
         group_id = f"{uns.enterprise}:{uns.site}"
-        edge_node_id = self._device_owner.get((group_id, uns.equipment_id), f"{uns.site}-edge")
+        raw_node_id = raw.get("edge_node_id")
+        if isinstance(raw_node_id, str) and raw_node_id:
+            edge_node_id = raw_node_id
+            self._device_owner[(group_id, uns.equipment_id)] = edge_node_id
+        else:
+            edge_node_id = self._device_owner.get((group_id, uns.equipment_id), f"{uns.site}-edge")
         bd_seq = self._active_bd_seq.get((group_id, edge_node_id))
         ts_utc_ms = int(raw["timestamp_utc_ms"])
         raw_val = raw.get("value")
@@ -719,13 +732,24 @@ class SparkplugHistorianConsumer:
         is_hist = bool(raw.get("is_historical", False)) or (
             (group_id, uns.equipment_id, ts_utc_ms) in self._historical_markers
         )
+        quality = Quality(raw["quality"])
+        quality_reason = raw.get("quality_reason")
+        # Charter §14 N10: while an edge node or device is latched dead (after NDEATH/DDEATH
+        # and before a new NBIRTH/DBIRTH), live UNS frames stay Stale and out of the Good path.
+        if not is_hist:
+            if (group_id, edge_node_id) in self._dead_nodes:
+                quality = Quality.STALE
+                quality_reason = "NDEATH"
+            elif (group_id, edge_node_id, uns.equipment_id) in self._dead_devices:
+                quality = Quality.STALE
+                quality_reason = "DDEATH"
         rec = HistorianRecord(
             ts_utc_ms=ts_utc_ms,
             metric_id=uns.topic,
             value=numeric_val,
             unece_unit=UneceUnitCode(raw["unit"]),
-            quality=Quality(raw["quality"]),
-            quality_reason=raw.get("quality_reason"),
+            quality=quality,
+            quality_reason=quality_reason,
             is_historical=is_hist,
             source_group_id=group_id,
             source_node_id=edge_node_id,

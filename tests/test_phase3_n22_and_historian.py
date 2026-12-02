@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 import random
 import shutil
 import socket
@@ -30,7 +31,12 @@ from scada_harmonizer.datagen.plc_mapping.models import (
     load_units_yaml,
 )
 from scada_harmonizer.datagen.records import Quality
-from scada_harmonizer.datagen.sparkplug.contracts import SparkplugHostStateContract
+from scada_harmonizer.datagen.sparkplug.contracts import (
+    SparkplugControlMetricContract,
+    SparkplugEdgeSessionContract,
+    SparkplugHostStateContract,
+    SparkplugMessageType,
+)
 from scada_harmonizer.runtime import (
     AlarmRule,
     AlarmState,
@@ -739,6 +745,78 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
     ts_sink.record_alarm_event(ev_after[0])
     assert any("INSERT INTO ts_historian.events" in q for q, _ in conn.log)
 
+    # N10 regression 1 & 2: retained UNS carries edge_node_id across historian restart,
+    # and NDEATH/DDEATH latches Stale until a fresh NBIRTH/DBIRTH clears the offline latch.
+    restarted_sink = InMemoryHistorianSink()
+    restarted_eng = Isa182AlarmEngine([AlarmRule(rule_id="R1", metric_id=m, high_limit=100.0)])
+    restarted_consumer = SparkplugHistorianConsumer(sink=restarted_sink, alarm_engine=restarted_eng)
+
+    retained_uns_after_restart = json.dumps(
+        {
+            "value": 80.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 10_000,
+            "is_historical": False,
+            "edge_node_id": "edge-01",
+        }
+    ).encode("utf-8")
+    assert restarted_consumer.process_mqtt_frame(m, retained_uns_after_restart) == 1
+    assert restarted_sink.current_state[m].source_node_id == "edge-01"
+    assert restarted_sink.current_state[m].quality == Quality.GOOD
+
+    ndeath = SparkplugEdgeSessionContract(
+        group_id="enterprise:site_a",
+        edge_node_id="edge-01",
+        msg_type=SparkplugMessageType.NDEATH,
+        bd_seq=0,
+        seq=None,
+        metrics=[],
+    )
+    restarted_consumer.process_mqtt_frame(ndeath.topic, ndeath.model_dump_json().encode("utf-8"))
+    assert restarted_sink.current_state[m].quality == Quality.STALE
+    assert restarted_sink.current_state[m].quality_reason == "NDEATH"
+
+    # A UNS frame arriving after NDEATH with no new NBIRTH must NOT clear Stale or fire alarms.
+    post_death_uns = json.dumps(
+        {
+            "value": 250.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 20_000,
+            "is_historical": False,
+            "edge_node_id": "edge-01",
+        }
+    ).encode("utf-8")
+    restarted_consumer.process_mqtt_frame(m, post_death_uns)
+    assert restarted_sink.current_state[m].quality == Quality.STALE
+    assert restarted_sink.current_state[m].quality_reason == "NDEATH"
+    assert restarted_sink.events == []
+
+    # Fresh NBIRTH clears the NDEATH latch, allowing subsequent live Good frames to recover.
+    nbirth = SparkplugEdgeSessionContract(
+        group_id="enterprise:site_a",
+        edge_node_id="edge-01",
+        msg_type=SparkplugMessageType.NBIRTH,
+        bd_seq=1,
+        seq=0,
+        metrics=[SparkplugControlMetricContract(kind="control", timestamp_utc_ms=25_000)],
+    )
+    restarted_consumer.process_mqtt_frame(nbirth.topic, nbirth.model_dump_json().encode("utf-8"))
+    post_rebirth_uns = json.dumps(
+        {
+            "value": 85.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 30_000,
+            "is_historical": False,
+            "edge_node_id": "edge-01",
+        }
+    ).encode("utf-8")
+    restarted_consumer.process_mqtt_frame(m, post_rebirth_uns)
+    assert restarted_sink.current_state[m].quality == Quality.GOOD
+    assert restarted_sink.current_state[m].value == pytest.approx(85.0)
+
 
 def test_live_mosquitto_n22_auth_acl_enforcement_and_historian_consumer(tmp_path: Path) -> None:
     """Live broker proof: N22 auth rejection, ACL drop of rogue writes, & historian ingest."""
@@ -776,7 +854,11 @@ def test_live_mosquitto_n22_auth_acl_enforcement_and_historian_consumer(tmp_path
         port = int(sock.getsockname()[1])
 
     conf = tmp_path / "mosquitto.conf"
+    # In root-owned Linux CI containers, pytest tmp_path is 0700 root:root; keep mosquitto
+    # running as root so it can read the ephemeral password_file created inside tmp_path.
+    user_line = "user root\n" if hasattr(os, "geteuid") and os.geteuid() == 0 else ""
     conf.write_text(
+        f"{user_line}"
         f"listener {port} 127.0.0.1\n"
         "allow_anonymous false\n"
         f"password_file {passwd_file}\n"

@@ -70,7 +70,7 @@ stream landed (#33). Unit 100 Rev B one-pager + 59-row tag list landed (#35). Th
 landed (#46). PR #57 merged: charter §12 #13 amendment splits Plane 3 into three roles
 (catalog = OpenMetadata 2.x; ontology authoring = RDF/OWL + SHACL validated by Apache-2.0
 `pyshacl`; runtime graph = Neo4j fed from the SHACL-validated TTL via BSD-3-Clause `rdflib`
-→ Cypher `MERGE`). Generalized mapping + Sparkplug/UNS contracts (`ice-contracts-v1.2.0`, 13 UNECE Rec 20 units) and live loopback Mosquitto transport landed (#75, #76); Docker Compose Mosquitto N22 ACLs and Phase 3+ consumers stay staged. Walkthrough is a parallel
+→ Cypher `MERGE`). Generalized mapping + Sparkplug/UNS contracts (`ice-contracts-v1.2.0`, 13 UNECE Rec 20 units) and live loopback Mosquitto transport landed (#75, #76); Docker Compose Mosquitto N22 ACLs and the Phase 3a OT TimescaleDB historian foundation (`n22_acl.py`, `historian.py`, `docker/{docker-compose.yml,mosquitto/,timescaledb/,grafana/}`) are now in place, while the containerized historian daemon (Phase 3b) and Phase 4a+ consumers stay staged. Walkthrough is a parallel
 path, not a gate. Cursor remains at §0.2.**
 
 **The `main` tip is deliberately not pinned in this file.** It moves on every merge, and a pin here
