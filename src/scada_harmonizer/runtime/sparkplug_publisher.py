@@ -434,6 +434,8 @@ class SparkplugUnsPublisher:
             "quality": obs.quality.value,
             "timestamp_utc_ms": obs.timestamp_utc_ms,
             "friendly_name": obs.friendly_name,
+            "is_historical": obs.is_historical,
+            "edge_node_id": self._edge_node_id,
         }
         self._transport.publish(
             uns.topic,

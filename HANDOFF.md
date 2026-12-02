@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-12-02 UTC (Generalized ICE contract package `ice-contracts-v1.2.0` and Phase 2 MQTT client transport ready: enterprise-agnostic `mapping-table.schema.json`, 13-unit UNECE Rec 20 `config/mappings/units.yaml` including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`, Sparkplug 3.0.0 & retained ISA-95 UNS schema `config/mappings/sparkplug-uns-contract.schema.json`, SHA-256 manifest `config/mappings/ice-contract-manifest.json`, and `src/scada_harmonizer/runtime/` declarative mapping executor + Sparkplug B 3.0 / retained UNS publisher + `PahoMqttTransport` with live loopback Mosquitto LWT verification and `194` passing tests; Docker Compose Mosquitto ACL/TLS deployment N22 remains next. Documentation aligned on 2026-12-02 around the five-repository ecosystem model (`EPM -> PPC -> {ICE, EDI, ECE}`): PPC adopted approved `ice-contracts-v1.2.0` across all 22 Refinery A frozen OT tags, retired legacy bucket `lagos-chem-l0` under PPC `ADR-0057`, and serves as ICE's canonical synthetic refinery testbed; `unit100_pt101.yaml` and Phase 1 LSC/TEP fixtures stay strictly standalone unit-test and historical home-lab fixtures. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-12-02 UTC (Generalized ICE contract package `ice-contracts-v1.2.0`, Phase 2 N22 Mosquitto Docker Compose + rule-level ACL formal verifier, and Phase 3a OT TimescaleDB historian schema, `TimescaleDbHistorianSink`, Grafana provisioning, and in-process MQTT historian/ISA-18.2 alerting runtime ready: `docker/docker-compose.yml` `--profile ot-core` (`mosquitto` N22 auth/ACLs, `timescaledb` `ts_historian` hypertables + `1m` continuous aggregate + boundary-aware `gapfilled_series`, `grafana` provisioned datasource/4-panel dashboard including EEMUA-191 10-minute rate KPI), and `src/scada_harmonizer/runtime/` (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`, `n22_acl.py`, `historian.py`) with `200` passing tests. Containerized historian consumer daemon deployment, 24 h store-and-forward drill, and Phase 4a central EMQX site-forwarder remain next. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -70,7 +70,7 @@ stream landed (#33). Unit 100 Rev B one-pager + 59-row tag list landed (#35). Th
 landed (#46). PR #57 merged: charter §12 #13 amendment splits Plane 3 into three roles
 (catalog = OpenMetadata 2.x; ontology authoring = RDF/OWL + SHACL validated by Apache-2.0
 `pyshacl`; runtime graph = Neo4j fed from the SHACL-validated TTL via BSD-3-Clause `rdflib`
-→ Cypher `MERGE`). Generalized mapping + Sparkplug/UNS contracts (`ice-contracts-v1.2.0`, 13 UNECE Rec 20 units) and live loopback Mosquitto transport landed (#75, #76); Docker Compose Mosquitto N22 ACLs and Phase 3+ consumers stay staged. Walkthrough is a parallel
+→ Cypher `MERGE`). Generalized mapping + Sparkplug/UNS contracts (`ice-contracts-v1.2.0`, 13 UNECE Rec 20 units) and live loopback Mosquitto transport landed (#75, #76); Docker Compose Mosquitto N22 ACLs and the Phase 3a OT TimescaleDB historian foundation (`n22_acl.py`, `historian.py`, `docker/{docker-compose.yml,mosquitto/,timescaledb/,grafana/}`) are now in place, while the containerized historian daemon (Phase 3b) and Phase 4a+ consumers stay staged. Walkthrough is a parallel
 path, not a gate. Cursor remains at §0.2.**
 
 **The `main` tip is deliberately not pinned in this file.** It moves on every merge, and a pin here
@@ -126,13 +126,13 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | Historical R2 `lagos-chem-l0` bucket (18 objects, `2,744,948,808` bytes) was inventoried and retired on 2026-11-27 under PPC `ADR-0057`; observable PPC Refinery A exports live in `pearland-petroleum-corp` |
 | R2 object I/O | Historical R2 `lagos-chem-l0` retired (`ADR-0057`). No package R2 reader yet; future observable OT reads target consumer observable buckets (for PPC, `pearland-petroleum-corp`), never hidden-truth buckets |
-| Tests | **194 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT test uses loopback `127.0.0.1` Mosquitto), no full warehouse |
+| Tests | **200 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT tests use loopback `127.0.0.1` Mosquitto), no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` (pre-PPC synthetic data superseded as enterprise truth per 2026-11-30 owner ruling; kept as unit-test code) |
-| Reusable contracts (`ice-contracts-v1.2.0`) & Phase 2 runtime | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py`, `runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}` |
+| Reusable contracts (`ice-contracts-v1.2.0`) & Phase 2–3a runtime | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py`, `runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py,n22_acl.py,historian.py}`, `docker/{docker-compose.yml,mosquitto/,timescaledb/,grafana/}` |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |
 | Goldens | TEP `f5b9d1cf…e6d33516` (unit-test pin); machine stream `84b9f088…2159f0` |
 | Unit 100 L0 join | Rev B PDF + 59-row CSV. **Done for ingestion.** Extra pages + DEXPI are other tracks (§2.1) |
-| Not in repo | Docker Compose Mosquitto deployment with N22 authentication/ACLs; Phase 3+ historian/TimescaleDB services; DEXPI / `book.py`; Marimo notebooks; R2 melt client |
+| Not in repo | Phase 3b containerized historian consumer daemon & 24 h store-and-forward drill; Phase 4a central EMQX + Python site-forwarder + N23 TLS; Phase 5+ IT ODS/CDC/Neo4j consumers; DEXPI / `book.py`; Marimo notebooks; R2 melt client |
 | Open PRs | Run `gh pr list --state open`. Not listed here, for the same reason |
 | Walkthrough | **parallel, not a build gate.** §0.1 done; Hamid resumes §0.2 Purdue |
 
@@ -207,18 +207,19 @@ them. This handoff does not maintain a second decision ledger.
 
 ---
 
-## 3. What's next — Docker Compose Mosquitto N22 ACL deployment and Phase 3 consumers
+## 3. What's next — Phase 3b containerized historian daemon and Phase 4a central EMQX
 
-### Completed contract package (`ice-contracts-v1.2.0`) and Phase 2 MQTT client transport
+### Completed contract package (`ice-contracts-v1.2.0`), Phase 2 N22 broker, and Phase 3a OT historian foundation
 
-Both generalized reusable ICE contract schemas (supporting arbitrary enterprise/site IDs and 13 UNECE Rec 20 units including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`) are published and pinned by SHA-256 in `config/mappings/ice-contract-manifest.json`, alongside the Phase 2 runtime and live `paho-mqtt` Mosquitto transport library:
+Both generalized reusable ICE contract schemas (supporting arbitrary enterprise/site IDs and 13 UNECE Rec 20 units including `J62` `bbl/h -> MQH` and `L71` `t/day -> KGS`) are published and pinned by SHA-256 in `config/mappings/ice-contract-manifest.json`, alongside the Phase 2–3a runtime and `ot-core` Docker Compose stack:
 1. Declarative tag-to-ISA-95 mapping contract (`config/mappings/mapping-table.schema.json`, `config/mappings/units.yaml`, `src/scada_harmonizer/datagen/plc_mapping/models.py`).
 2. Declarative Sparkplug B 3.0 and retained ISA-95 UNS publication contract (`config/mappings/sparkplug-uns-contract.schema.json`, `src/scada_harmonizer/datagen/sparkplug/contracts.py`).
-3. Phase 2 declarative harmonization mapper, Sparkplug B 3.0 / retained ISA-95 UNS publisher, and live `paho-mqtt` broker transport with dynamic LWT `NDEATH` and N22 auth fields (`src/scada_harmonizer/runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}`).
+3. Phase 2–3a runtime: declarative harmonization mapper, Sparkplug B 3.0 / retained ISA-95 UNS publisher, live `paho-mqtt` broker transport (`runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}`), rule-level formal N22 ACL verifier (`runtime/n22_acl.py`), and Phase 3a OT historian consumer, `TimescaleDbHistorianSink`, boundary-aware N11 gap-fill, and ISA-18.2 alerting with shelving (`runtime/historian.py`).
+4. Local `ot-core` Docker Compose infrastructure (`docker/docker-compose.yml`, `docker/mosquitto/`, `docker/timescaledb/init.sql`, `docker/grafana/provisioning/`): authenticated Mosquitto with N22 ACLs, TimescaleDB `ts_historian` hypertables (`UNIQUE (ts, metric_id)` N9, 4-state quality N10, `telemetry_1m` continuous aggregate & boundary-aware `gapfilled_series` N11, `events` N20), and provisioned Grafana dashboard with gap-filled series and EEMUA-191 10-minute alarm rate KPI.
 
-### Next build session — Docker Compose Mosquitto N22 ACL deployment and Phase 3 consumers
+### Next build session — Phase 3b containerized historian daemon and Phase 4a central EMQX
 
-Per the owner's 2026-11-30 ruling ("All the existing syntheic data in other repos are no longer valid since they were created before PPC world model"), do not expand or calibrate against legacy pre-PPC `lagos-chem-l0` R2 data. Future Docker Compose broker deployment (charter §14 N22 authentication and ACLs) and Phase 3+ work consume observable OT streams exported by PPC's canonical Refinery A world model through `ice-contracts-v1.2.0` and `src/scada_harmonizer/runtime/`.
+Per the owner's 2026-11-30 ruling ("All the existing syntheic data in other repos are no longer valid since they were created before PPC world model"), do not expand or calibrate against legacy pre-PPC `lagos-chem-l0` R2 data. Next steps package the historian consumer as a containerized Compose service (with a live PostgreSQL driver and 24-hour store-and-forward outage drill, N12), then add Phase 4a central EMQX (`N23` TLS `:8883`), Python site-forwarder, and cross-source equivalence tests consuming observable OT streams exported by PPC's canonical Refinery A world model through `ice-contracts-v1.2.0` and `src/scada_harmonizer/runtime/`.
 
 **Locked parameters carried forward from the first slice (2026-08-20):**
 
@@ -263,8 +264,8 @@ Original Eraser `MgnB91QGOhX8xWiKeaAK` stays the lock target. Packed L0 cuts liv
 
 **Not now (unless Hamid redirects):** Diagram 1 lock, second plant,
 DEXPI rebuild, extra P&ID pages, Eraser copy, R2 melt-on-read client in the
-package. (Phase 2 Sparkplug B / retained UNS publisher and loopback Mosquitto
-transport are already on `main`; Docker Compose Mosquitto N22 ACL deployment is next.)
+package. (Phase 2 N22 Mosquitto Compose stack and Phase 3 TimescaleDB/Grafana
+historian are implemented; Phase 4a central EMQX site-forwarder + N23 TLS is next.)
 
 Historical warehouse note (not the next piece): R2 `lagos-chem-l0` (wide
 Parquet, melt-on-read) was inventoried and retired on 2026-11-27 under PPC

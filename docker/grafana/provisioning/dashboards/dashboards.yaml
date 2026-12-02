@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: ice-ot-historian
+    orgId: 1
+    folder: ICE OT Historian
+    type: file
+    disableDeletion: false
+    editable: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

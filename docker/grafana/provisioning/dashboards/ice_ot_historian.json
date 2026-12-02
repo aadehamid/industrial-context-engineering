@@ -1,0 +1,67 @@
+{
+  "uid": "ice-ot-historian-overview",
+  "title": "ICE OT Historian & ISA-18.2 Alarm Overview",
+  "tags": ["ice", "ot-historian", "sparkplug", "isa-18.2"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "1-Minute Good Telemetry Gap-Filled Series (N10/N11)",
+      "datasource": {"type": "grafana-postgresql-datasource", "uid": "ice-timescaledb"},
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 0},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT g.bucket AS time, m.metric_id AS metric, g.value AS value FROM (SELECT metric_id FROM ts_historian.current_state UNION SELECT metric_id FROM ts_historian.metric_registry) m CROSS JOIN LATERAL ts_historian.gapfilled_series(m.metric_id, $__timeFrom(), $__timeTo(), INTERVAL '1 minute') g ORDER BY g.bucket"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Current Live State & Quality (N10 NDEATH -> Stale)",
+      "datasource": {"type": "grafana-postgresql-datasource", "uid": "ice-timescaledb"},
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT metric_id, ts, value, unece_unit, quality, quality_reason, source_group_id, source_node_id FROM ts_historian.current_state ORDER BY metric_id"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "EEMUA-191 10-Minute Alarm Rate KPI (N20, Flood > 10)",
+      "datasource": {"type": "grafana-postgresql-datasource", "uid": "ice-timescaledb"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket_gapfill(INTERVAL '10 minutes', ts, $__timeFrom(), $__timeTo()) AS time, COALESCE(COUNT(*) FILTER (WHERE alarm_state = 'Unack-Alarm'), 0) AS alarms_per_10m FROM ts_historian.events WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "ISA-18.2 Alarm & Event Log (N20)",
+      "datasource": {"type": "grafana-postgresql-datasource", "uid": "ice-timescaledb"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT ts, metric_id, priority, alarm_state, source_rule, value, detail FROM ts_historian.events WHERE $__timeFilter(ts) ORDER BY ts DESC LIMIT 200"
+        }
+      ]
+    }
+  ]
+}

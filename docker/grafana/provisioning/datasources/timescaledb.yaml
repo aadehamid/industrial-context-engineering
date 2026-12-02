@@ -1,0 +1,18 @@
+apiVersion: 1
+
+datasources:
+  - name: ICE TimescaleDB
+    uid: ice-timescaledb
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: timescaledb:5432
+    user: ${ICE_TIMESCALE_USER}
+    secureJsonData:
+      password: ${ICE_TIMESCALE_PASSWORD}
+    jsonData:
+      database: ${ICE_TIMESCALE_DB}
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: true
+    isDefault: true
+    editable: false

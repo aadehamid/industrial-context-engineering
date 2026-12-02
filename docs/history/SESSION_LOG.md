@@ -1061,3 +1061,36 @@ Updated `README.md`, `HANDOFF.md`, `docs/LSC-REF-001_Technology_Roles_and_Reuse_
 - Updated `README.md` reference to `aadehamid/engineering-drawing-intelligence`
   from "private project" to "companion repository" so documentation does not
   hardcode repository visibility state.
+
+---
+
+## 2026-12-02 — Phase 2 N22 Mosquitto Docker Compose and Phase 3a OT historian foundation
+
+Added the `ot-core` Docker Compose stack (`docker/docker-compose.yml`,
+`docker/.env.example`, `docker/mosquitto/{mosquitto.conf,acl.conf,entrypoint.sh}`,
+`docker/timescaledb/init.sql`, and `docker/grafana/provisioning/`), rule-level
+formal N22 ACL policy verifier (`src/scada_harmonizer/runtime/n22_acl.py`), and
+Phase 3a OT historian + ISA-18.2 alerting runtime (`src/scada_harmonizer/runtime/historian.py`):
+
+- Mosquitto N22 authentication (`allow_anonymous false`, runtime `mosquitto_passwd`
+  generation from env vars with `chown mosquitto` and `chmod 0600`) and
+  least-privilege topic ACLs verified both formally (`verify_n22_invariants`,
+  including rule-level `mqtt_pattern_subset_of` containment over the infinite
+  topic space and negative mutations like `topic write untested/secret/#`) and
+  live against a local Mosquitto broker.
+- OT-side TimescaleDB `ts_historian` schema (`metric_registry`, `telemetry`
+  hypertable with `PRIMARY KEY (ts, metric_id)` N9 idempotency, 7-day compression
+  and 90-day retention policies, `current_state`, `events` ISA-18.2 hypertable,
+  `telemetry_1m` `Good`-only continuous aggregate, and boundary-aware
+  `gapfilled_series` `locf`/`interpolate` function), PEP-249
+  `TimescaleDbHistorianSink`, and provisioned Grafana datasource and 4-panel
+  dashboard (including gap-filled series and EEMUA-191 10-minute alarm rate KPI).
+- Formal and property-based verification of N9 idempotency/monotonicity (including
+  end-to-end `is_historical` and duplicate replay alarm suppression), N10 `NDEATH`
+  staleness propagation, N11 boundary-aware `step`/`linear` gap-fill over `Good`
+  samples only, and N20 ISA-18.2 4-state transitions with shelving (`200` passing
+  pytest tests; containerized historian consumer daemon and 24 h store-and-forward
+  drill remain the next Phase 3b slice).
+- Verified the live `ot-core` Docker Compose stack (`mosquitto`, `timescaledb`,
+  `grafana`) locally with real `psql` `ON CONFLICT DO NOTHING`, continuous
+  aggregate refresh, `gapfilled_series`, and Grafana HTTP health/API checks.

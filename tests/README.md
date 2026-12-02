@@ -16,6 +16,7 @@ Unit 100 Rev B is `tests/test_unit100_pid.py` (PDF pin + 59 plant-data names).
 Phase 0 mapping-table spine tests live in `tests/test_phase0_mapping.py` (one analog `xmeas_7` / `PT-101` across four sites, §14 columns, `scale_linear`, CSV join parity, and exported JSON Schema sync).
 Sparkplug B 3.0 / retained ISA-95 UNS contract and SHA-256 manifest tests live in `tests/test_sparkplug_uns_contract.py` (eight unit tests covering `ice-contracts-v1.2.0`).
 Phase 2 declarative mapping execution, cross-source equivalence, UNECE flow-rate conversion, Sparkplug B 3.0 / retained ISA-95 UNS publisher, and live Mosquitto MQTT broker transport tests live in `tests/test_phase2_runtime.py` (seven tests).
-`uv run pytest` is **194 passed**. The count comes from `scripts/facts.py tests`.
+Phase 3a N22 Mosquitto ACL rule-level formal verification, N9/N10/N11/N20 historian and ISA-18.2 alarm/shelving invariants, `TimescaleDbHistorianSink` SQL checks, Docker Compose/TimescaleDB/Grafana structural checks, and live authenticated Mosquitto broker verification live in `tests/test_phase3_n22_and_historian.py` (six tests).
+`uv run pytest` is **200 passed**. The count comes from `scripts/facts.py tests`.
 
 Run with `uv run pytest`.
