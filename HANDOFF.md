@@ -261,9 +261,10 @@ Walkthrough remains a parallel path at §0.2. Cursor: `docs/LSC-009_Walkthrough_
 Original Eraser `MgnB91QGOhX8xWiKeaAK` stays the lock target. Packed L0 cuts live in
 §2 of this file, not drawn. The N8 fast-class hole is closed (`#33`).
 
-**Not now (unless Hamid redirects):** Diagram 1 lock, Sparkplug, second plant,
+**Not now (unless Hamid redirects):** Diagram 1 lock, second plant,
 DEXPI rebuild, extra P&ID pages, Eraser copy, R2 melt-on-read client in the
-package.
+package. (Phase 2 Sparkplug B / retained UNS publisher and loopback Mosquitto
+transport are already on `main`; Docker Compose Mosquitto N22 ACL deployment is next.)
 
 Historical warehouse note (not the next piece): R2 `lagos-chem-l0` (wide
 Parquet, melt-on-read) was inventoried and retired on 2026-11-27 under PPC

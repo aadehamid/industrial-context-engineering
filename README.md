@@ -5,8 +5,8 @@ This repository (`aadehamid/industrial-context-engineering`, renamed from
 OT harmonization and contextualization engine (`ice-contracts-v1.2.0` and the
 Phase 2 Sparkplug B 3.0 / retained ISA-95 Unified Namespace runtime). It turns
 site-specific tags, units, and identities into a governed Sparkplug B Unified
-Namespace, then connects operational, business, and engineering context in a
-knowledge graph. The Python package name (`src/scada_harmonizer/`) and the
+Namespace; planned Phase 3+ consumers will connect operational, business, and
+engineering context in a knowledge graph. The Python package name (`src/scada_harmonizer/`) and the
 Eraser workspace (`scada_harmonization`) stay unchanged. The historical Phase 1
 Lagos Specialty Chemicals (LSC) bucket (`lagos-chem-l0`) was retired on
 2026-11-27 under PPC `ADR-0057`; the remaining in-repo LSC and TEP files serve

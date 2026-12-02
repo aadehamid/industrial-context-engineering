@@ -11,8 +11,9 @@
 > [`LSC-006_Phase_1_Datasheet.md`](LSC-006_Phase_1_Datasheet.md). Contract:
 > [`LSC-004_Level_0_Contract.md`](LSC-004_Level_0_Contract.md). **IIoT correction:** the Kaggle
 > file is snapshot-per-machine; the 1 s class is the generated P-101 / K-201 stream (see below).
-> **Cloudflare R2:** one bucket per project; this lab uses `lagos-chem-l0`. Locked
-> tree and connection block live in LSC-005_Phase_1_Data_Record.md.
+> **Cloudflare R2:** Phase 1 historically used `lagos-chem-l0` (inventoried and
+> retired on 2026-11-27 under PPC `ADR-0057`). The historical locked tree and
+> connection block remain recorded in `LSC-005_Phase_1_Data_Record.md`.
 >
 > **Cross-repository world-model boundary (2026-11-26, superseded 2026-12-02):**
 > At the 2026-11-26 baseline, `lagos-chem-l0` served this lab's standalone
