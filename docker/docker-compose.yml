@@ -1,0 +1,100 @@
+# Industrial Context Engineering (ICE) — local OT core infrastructure
+# Charter §4, §8.2, §13.8, §14 N9–N11, N16, N20–N22.
+# Start with: docker compose --env-file docker/.env.example -f docker/docker-compose.yml --profile ot-core up -d
+
+networks:
+  ot_edge_net:
+    driver: bridge
+    labels:
+      lab.zone: ot-l3
+      lab.purpose: edge-broker-and-historian
+
+volumes:
+  ice_timescaledb_data:
+  ice_grafana_data:
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.21
+    profiles: ["ot-core"]
+    restart: unless-stopped
+    mem_limit: 128m
+    labels:
+      lab.zone: ot-edge
+      lab.conduit: n22-authenticated-edge-broker
+    environment:
+      ICE_PRIMARY_HOST_PASSWORD: ${ICE_PRIMARY_HOST_PASSWORD:?set ICE_PRIMARY_HOST_PASSWORD}
+      ICE_HISTORIAN_PASSWORD: ${ICE_HISTORIAN_PASSWORD:?set ICE_HISTORIAN_PASSWORD}
+      ICE_HITL_CONSOLE_PASSWORD: ${ICE_HITL_CONSOLE_PASSWORD:?set ICE_HITL_CONSOLE_PASSWORD}
+      ICE_EDGE_SITE_A_PASSWORD: ${ICE_EDGE_SITE_A_PASSWORD:?set ICE_EDGE_SITE_A_PASSWORD}
+      ICE_EDGE_SITE_B_PASSWORD: ${ICE_EDGE_SITE_B_PASSWORD:?set ICE_EDGE_SITE_B_PASSWORD}
+    ports:
+      - "127.0.0.1:${ICE_MOSQUITTO_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl.conf:/mosquitto/config/acl.conf:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    networks:
+      - ot_edge_net
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -u historian_consumer -P \"$$ICE_HISTORIAN_PASSWORD\" -t '$$SYS/broker/version' -C 1 -W 3 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  timescaledb:
+    image: timescale/timescaledb:2.17.2-pg16
+    profiles: ["ot-core"]
+    restart: unless-stopped
+    mem_limit: 512m
+    labels:
+      lab.zone: ot-historian
+      lab.conduit: n16-ot-side-historian
+    environment:
+      POSTGRES_DB: ${ICE_TIMESCALE_DB:-ice_historian}
+      POSTGRES_USER: ${ICE_TIMESCALE_USER:-ice_historian}
+      POSTGRES_PASSWORD: ${ICE_TIMESCALE_PASSWORD:?set ICE_TIMESCALE_PASSWORD}
+    ports:
+      - "127.0.0.1:${ICE_TIMESCALE_PORT:-5433}:5432"
+    volumes:
+      - ./timescaledb/init.sql:/docker-entrypoint-initdb.d/01_ts_historian.sql:ro
+      - ice_timescaledb_data:/var/lib/postgresql/data
+    networks:
+      - ot_edge_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    profiles: ["ot-core"]
+    restart: unless-stopped
+    mem_limit: 256m
+    labels:
+      lab.zone: ot-historian
+      lab.conduit: phase3-ot-visualization
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: ${ICE_GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${ICE_GRAFANA_ADMIN_PASSWORD:?set ICE_GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      ICE_TIMESCALE_DB: ${ICE_TIMESCALE_DB:-ice_historian}
+      ICE_TIMESCALE_USER: ${ICE_TIMESCALE_USER:-ice_historian}
+      ICE_TIMESCALE_PASSWORD: ${ICE_TIMESCALE_PASSWORD:?set ICE_TIMESCALE_PASSWORD}
+    ports:
+      - "127.0.0.1:${ICE_GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ice_grafana_data:/var/lib/grafana
+    networks:
+      - ot_edge_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q '\"database\": \"ok\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10

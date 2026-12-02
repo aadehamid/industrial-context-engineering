@@ -1061,3 +1061,30 @@ Updated `README.md`, `HANDOFF.md`, `docs/LSC-REF-001_Technology_Roles_and_Reuse_
 - Updated `README.md` reference to `aadehamid/engineering-drawing-intelligence`
   from "private project" to "companion repository" so documentation does not
   hardcode repository visibility state.
+
+---
+
+## 2026-12-02 — Phase 2 N22 Mosquitto Docker Compose and Phase 3 OT historian
+
+Added the `ot-core` Docker Compose stack (`docker/docker-compose.yml`,
+`docker/.env.example`, `docker/mosquitto/{mosquitto.conf,acl.conf,entrypoint.sh}`,
+`docker/timescaledb/init.sql`, and `docker/grafana/provisioning/`), formal N22
+ACL policy verifier (`src/scada_harmonizer/runtime/n22_acl.py`), and Phase 3 OT
+historian + ISA-18.2 alerting engine (`src/scada_harmonizer/runtime/historian.py`):
+
+- Mosquitto N22 authentication (`allow_anonymous false`, runtime `mosquitto_passwd`
+  generation from env vars) and least-privilege topic ACLs verified both formally
+  (`verify_n22_invariants`, including fail-closed negative mutations) and live
+  against a local Mosquitto broker (anonymous/bad-password rejection and dropped
+  forbidden writes to `STATE/#`, foreign sites, and `DCMD`).
+- OT-side TimescaleDB `ts_historian` schema (`metric_registry`, `telemetry`
+  hypertable with `PRIMARY KEY (ts, metric_id)` N9 idempotency, 7-day compression
+  and 90-day retention policies, `current_state`, `events` ISA-18.2 hypertable,
+  `telemetry_1m` `Good`-only continuous aggregate, and `gapfilled_series`
+  `locf`/`interpolate` function) plus provisioned Grafana datasource and dashboard.
+- Exhaustive formal verification of N9 idempotency/monotonicity, N10 `NDEATH`
+  staleness propagation, N11 `step`/`linear` gap-fill over `Good` samples only,
+  and N20 ISA-18.2 4-state alarm transitions (`199` passing pytest tests).
+- Verified the live `ot-core` Docker Compose stack (`mosquitto`, `timescaledb`,
+  `grafana`) locally with real `psql` `ON CONFLICT DO NOTHING`, continuous
+  aggregate refresh, `gapfilled_series`, and Grafana HTTP health/API checks.
