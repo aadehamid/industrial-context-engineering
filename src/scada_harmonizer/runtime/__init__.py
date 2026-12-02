@@ -12,6 +12,7 @@ from scada_harmonizer.runtime.historian import (
     Isa182AlarmEngine,
     LiveMqttHistorianRunner,
     SparkplugHistorianConsumer,
+    TimescaleDbHistorianSink,
     format_timescale_upsert_sql,
 )
 from scada_harmonizer.runtime.mapper import (
@@ -29,6 +30,7 @@ from scada_harmonizer.runtime.n22_acl import (
     AclPolicy,
     AclRule,
     load_mosquitto_acl,
+    mqtt_pattern_subset_of,
     mqtt_topic_matches,
     parse_mosquitto_acl,
     verify_n22_invariants,
@@ -64,8 +66,10 @@ __all__ = [
     "SparkplugHistorianConsumer",
     "SparkplugUnsPublisher",
     "StreamPublishSummary",
+    "TimescaleDbHistorianSink",
     "format_timescale_upsert_sql",
     "load_mosquitto_acl",
+    "mqtt_pattern_subset_of",
     "mqtt_topic_matches",
     "parse_mosquitto_acl",
     "stream_observations_to_broker",

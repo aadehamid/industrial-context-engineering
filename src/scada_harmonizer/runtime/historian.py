@@ -266,20 +266,28 @@ class InMemoryHistorianSink:
     ) -> list[GapFillPoint]:
         """Mirror `ts_historian.gapfilled_series()` (`locf` for step, `interpolate` for linear).
 
-        Consumes `Quality.GOOD` samples only (charter §14 N10/N11).
+        Consumes `Quality.GOOD` samples only (charter §14 N10/N11), including boundary lookback
+        before `start_utc_ms` (and lookahead at/after `end_utc_ms` for linear interpolation) so
+        change-only intervals with no in-window samples still recover held or interpolated values.
         """
         if bucket_ms <= 0 or end_utc_ms <= start_utc_ms:
             raise ValueError("bucket_ms must be > 0 and end_utc_ms must exceed start_utc_ms")
 
         mode = self._interpolation.get(metric_id, InterpolationType.LINEAR)
         bucket_sums: dict[int, list[float]] = {}
+        prev_sample: tuple[int, float] | None = None
+        next_sample: tuple[int, float] | None = None
+
         for rec in self._telemetry.values():
-            if (
-                rec.metric_id == metric_id
-                and rec.quality == Quality.GOOD
-                and rec.value is not None
-                and start_utc_ms <= rec.ts_utc_ms < end_utc_ms
-            ):
+            if rec.metric_id != metric_id or rec.quality != Quality.GOOD or rec.value is None:
+                continue
+            if rec.ts_utc_ms < start_utc_ms:
+                if prev_sample is None or rec.ts_utc_ms > prev_sample[0]:
+                    prev_sample = (rec.ts_utc_ms, rec.value)
+            elif rec.ts_utc_ms >= end_utc_ms:
+                if next_sample is None or rec.ts_utc_ms < next_sample[0]:
+                    next_sample = (rec.ts_utc_ms, rec.value)
+            else:
                 b = start_utc_ms + ((rec.ts_utc_ms - start_utc_ms) // bucket_ms) * bucket_ms
                 bucket_sums.setdefault(b, []).append(rec.value)
 
@@ -290,15 +298,20 @@ class InMemoryHistorianSink:
 
         if mode == InterpolationType.STEP:
             out: list[GapFillPoint] = []
-            last_val: float | None = None
+            last_val: float | None = prev_sample[1] if prev_sample is not None else None
             for b in buckets:
                 if b in bucket_avgs:
                     last_val = bucket_avgs[b]
                 out.append(GapFillPoint(bucket_utc_ms=b, value=last_val, interpolation_type=mode))
             return out
 
-        # Linear interpolation between known neighboring buckets (TimescaleDB interpolate()).
-        known = sorted(bucket_avgs.keys())
+        # Linear interpolation across known in-window buckets plus boundary anchors.
+        anchors: dict[int, float] = dict(bucket_avgs)
+        if prev_sample is not None:
+            anchors[prev_sample[0]] = prev_sample[1]
+        if next_sample is not None:
+            anchors[next_sample[0]] = next_sample[1]
+        known = sorted(anchors.keys())
         out_lin: list[GapFillPoint] = []
         for b in buckets:
             if b in bucket_avgs:
@@ -308,11 +321,125 @@ class InMemoryHistorianSink:
                 next_b = min((k for k in known if k > b), default=None)
                 if prev_b is not None and next_b is not None:
                     frac = (b - prev_b) / (next_b - prev_b)
-                    val = bucket_avgs[prev_b] + frac * (bucket_avgs[next_b] - bucket_avgs[prev_b])
+                    val = anchors[prev_b] + frac * (anchors[next_b] - anchors[prev_b])
                 else:
                     val = None
             out_lin.append(GapFillPoint(bucket_utc_ms=b, value=val, interpolation_type=mode))
         return out_lin
+
+
+class _DbCursorProtocol(Protocol):
+    def execute(self, query: str, params: tuple[Any, ...] = ...) -> Any: ...
+    def fetchone(self) -> tuple[Any, ...] | None: ...
+    @property
+    def rowcount(self) -> int: ...
+    def __enter__(self) -> _DbCursorProtocol: ...
+    def __exit__(self, _exc_type: Any, _exc: Any, _tb: Any) -> Any: ...
+
+
+class _DbConnectionProtocol(Protocol):
+    def cursor(self) -> _DbCursorProtocol: ...
+    def commit(self) -> None: ...
+
+
+class TimescaleDbHistorianSink:
+    """PEP-249 TimescaleDB storage sink executing real parameterized `ts_historian` SQL."""
+
+    def __init__(self, conn: _DbConnectionProtocol) -> None:
+        self._conn = conn
+
+    def insert_telemetry(self, record: HistorianRecord) -> bool:
+        sql, params = format_timescale_upsert_sql(record)
+        sql_returning = f"{sql} RETURNING 1"
+        with self._conn.cursor() as cur:
+            cur.execute(sql_returning, params)
+            inserted = cur.fetchone() is not None
+            if not record.is_historical:
+                cur.execute(
+                    "INSERT INTO ts_historian.current_state "
+                    "(metric_id, ts, value, unece_unit, quality, quality_reason, "
+                    "source_group_id, source_node_id, source_device_id) "
+                    "VALUES (%s, to_timestamp(%s / 1000.0), %s, %s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (metric_id) DO UPDATE SET "
+                    "ts = EXCLUDED.ts, value = EXCLUDED.value, unece_unit = EXCLUDED.unece_unit, "
+                    "quality = EXCLUDED.quality, quality_reason = EXCLUDED.quality_reason, "
+                    "source_group_id = EXCLUDED.source_group_id, "
+                    "source_node_id = EXCLUDED.source_node_id, "
+                    "source_device_id = EXCLUDED.source_device_id, updated_at = NOW() "
+                    "WHERE EXCLUDED.ts >= ts_historian.current_state.ts",
+                    (
+                        record.metric_id,
+                        record.ts_utc_ms,
+                        record.value,
+                        record.unece_unit.value,
+                        record.quality.value,
+                        record.quality_reason,
+                        record.source_group_id,
+                        record.source_node_id,
+                        record.source_device_id,
+                    ),
+                )
+        self._conn.commit()
+        return inserted
+
+    def mark_node_stale(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        ts_utc_ms: int,
+        reason: str = "NDEATH",
+    ) -> int:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ts_historian.current_state "
+                "SET quality = 'Stale', quality_reason = %s, "
+                "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
+                "WHERE source_group_id = %s AND source_node_id = %s",
+                (reason, ts_utc_ms, source_group_id, source_node_id),
+            )
+            updated = max(0, int(cur.rowcount))
+        self._conn.commit()
+        return updated
+
+    def mark_device_stale(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        source_device_id: str,
+        ts_utc_ms: int,
+        reason: str = "DDEATH",
+    ) -> int:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ts_historian.current_state "
+                "SET quality = 'Stale', quality_reason = %s, "
+                "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
+                "WHERE source_group_id = %s AND source_node_id = %s AND source_device_id = %s",
+                (reason, ts_utc_ms, source_group_id, source_node_id, source_device_id),
+            )
+            updated = max(0, int(cur.rowcount))
+        self._conn.commit()
+        return updated
+
+    def record_alarm_event(self, event: AlarmEvent) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO ts_historian.events "
+                "(ts, metric_id, priority, alarm_state, source_rule, value, detail) "
+                "VALUES (to_timestamp(%s / 1000.0), %s, %s, %s, %s, %s, %s)",
+                (
+                    event.ts_utc_ms,
+                    event.metric_id,
+                    event.priority,
+                    event.alarm_state.value,
+                    event.source_rule,
+                    event.value,
+                    event.detail,
+                ),
+            )
+        self._conn.commit()
 
 
 @dataclass
@@ -320,6 +447,8 @@ class _RuleRuntimeState:
     state: AlarmState = AlarmState.NORMAL
     pending_high_since_ms: int | None = None
     pending_clear_since_ms: int | None = None
+    shelved_until_ms: int | None = None
+    shelve_reason: str | None = None
 
 
 class Isa182AlarmEngine:
@@ -360,6 +489,9 @@ class Isa182AlarmEngine:
         emitted: list[AlarmEvent] = []
         for rule in self._rules_by_metric.get(record.metric_id, ()):
             rt = self._states[rule.rule_id]
+            if self.is_shelved(rule.rule_id, as_of_utc_ms=record.ts_utc_ms):
+                rt.pending_high_since_ms = None
+                continue
             clear_limit = rule.high_limit - rule.deadband
             in_alarm_cond = record.value >= rule.high_limit
             in_clear_cond = record.value <= clear_limit
@@ -440,6 +572,40 @@ class Isa182AlarmEngine:
         self._events.append(ev)
         return ev
 
+    def shelve(
+        self,
+        rule_id: str,
+        *,
+        ts_utc_ms: int,
+        duration_ms: int,
+        operator: str = "operator",
+        reason: str = "maintenance",
+    ) -> None:
+        """Shelve an alarm rule for `duration_ms` to suppress chattering/floods (N20)."""
+        if duration_ms <= 0:
+            raise ValueError("shelve duration_ms must be > 0")
+        rt = self._states[rule_id]
+        rt.shelved_until_ms = ts_utc_ms + duration_ms
+        rt.shelve_reason = f"{reason} (by {operator})"
+        rt.pending_high_since_ms = None
+
+    def unshelve(self, rule_id: str) -> None:
+        """Manually clear an active shelf on `rule_id` (N20)."""
+        rt = self._states[rule_id]
+        rt.shelved_until_ms = None
+        rt.shelve_reason = None
+
+    def is_shelved(self, rule_id: str, *, as_of_utc_ms: int) -> bool:
+        """Return True iff `rule_id` is actively shelved at `as_of_utc_ms`."""
+        rt = self._states[rule_id]
+        if rt.shelved_until_ms is None:
+            return False
+        if as_of_utc_ms >= rt.shelved_until_ms:
+            rt.shelved_until_ms = None
+            rt.shelve_reason = None
+            return False
+        return True
+
     def eemua_191_alarm_rate_10m(self, *, as_of_utc_ms: int) -> int:
         """Count new `Unack-Alarm` activations in the trailing 10-minute window (flood > 10)."""
         window_start = as_of_utc_ms - 600_000
@@ -468,6 +634,8 @@ class SparkplugHistorianConsumer:
         self._device_owner: dict[tuple[str, str], str] = {}
         # Track declared metric aliases per (group_id, edge_node_id, device_id).
         self._aliases: dict[tuple[str, str, str], dict[int, str]] = {}
+        # Track historical flags announced on Sparkplug DBIRTH/DDATA frames per (group, device, ts).
+        self._historical_markers: set[tuple[str, str, int]] = set()
 
     def process_mqtt_frame(self, topic: str, payload: bytes) -> int:
         """Decode one Sparkplug B 3.0 or 7-level ISA-95 UNS frame; return telemetry write count."""
@@ -518,6 +686,8 @@ class SparkplugHistorianConsumer:
         for item in frame.metrics:
             if not isinstance(item, SparkplugMetricContract):
                 continue
+            if item.is_historical:
+                self._historical_markers.add((frame.group_id, device_id, item.timestamp_utc_ms))
             if frame.msg_type == SparkplugMessageType.DBIRTH:
                 alias_map[item.alias] = item.name
             elif item.alias not in alias_map and not item.name:
@@ -543,23 +713,28 @@ class SparkplugHistorianConsumer:
         group_id = f"{uns.enterprise}:{uns.site}"
         edge_node_id = self._device_owner.get((group_id, uns.equipment_id), f"{uns.site}-edge")
         bd_seq = self._active_bd_seq.get((group_id, edge_node_id))
+        ts_utc_ms = int(raw["timestamp_utc_ms"])
         raw_val = raw.get("value")
         numeric_val = float(raw_val) if isinstance(raw_val, (int, float)) else None
+        is_hist = bool(raw.get("is_historical", False)) or (
+            (group_id, uns.equipment_id, ts_utc_ms) in self._historical_markers
+        )
         rec = HistorianRecord(
-            ts_utc_ms=int(raw["timestamp_utc_ms"]),
+            ts_utc_ms=ts_utc_ms,
             metric_id=uns.topic,
             value=numeric_val,
             unece_unit=UneceUnitCode(raw["unit"]),
             quality=Quality(raw["quality"]),
             quality_reason=raw.get("quality_reason"),
-            is_historical=bool(raw.get("is_historical", False)),
+            is_historical=is_hist,
             source_group_id=group_id,
             source_node_id=edge_node_id,
             source_device_id=uns.equipment_id,
             bd_seq=bd_seq,
         )
         written = 1 if self._sink.insert_telemetry(rec) else 0
-        if self._alarm_engine is not None:
+        # Only newly accepted live records may trigger ISA-18.2 alarm transitions (N9/N20).
+        if written == 1 and not rec.is_historical and self._alarm_engine is not None:
             for ev in self._alarm_engine.evaluate(rec):
                 self._sink.record_alarm_event(ev)
         return written

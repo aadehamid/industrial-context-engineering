@@ -72,6 +72,44 @@ def mqtt_topic_matches(pattern: str, topic: str) -> bool:
     return len(pat_levels) == len(top_levels)
 
 
+def mqtt_pattern_subset_of(candidate: str, allowed: str) -> bool:
+    """Formally decide whether every topic matching `candidate` also matches `allowed`.
+
+    Operates over the infinite MQTT topic space (OASIS MQTT 3.1.1 §4.7) rather than a
+    finite sample set, so an out-of-scope write rule like `topic write untested/secret/#`
+    is always rejected.
+    """
+    if not candidate or not allowed:
+        return False
+    c_levels = candidate.split("/")
+    a_levels = allowed.split("/")
+
+    # Validate `#` placement: `#` may appear only as the final level token.
+    if any(tok == "#" for tok in c_levels[:-1]) or any(tok == "#" for tok in a_levels[:-1]):
+        return False
+
+    # `$`-prefixed candidate topics cannot be covered by level-0 wildcards (`#` or `+`).
+    if c_levels[0].startswith("$") and a_levels[0] in ("#", "+"):
+        return False
+
+    for idx, a_tok in enumerate(a_levels):
+        if a_tok == "#":
+            # `allowed` covers any suffix from `idx` onward (including empty suffix).
+            return True
+        if idx >= len(c_levels):
+            return False
+        c_tok = c_levels[idx]
+        if c_tok == "#":
+            # `candidate` is unbounded here while `allowed` still constrains this or later levels.
+            return False
+        if a_tok == "+":
+            continue
+        if c_tok != a_tok:
+            return False
+
+    return len(c_levels) == len(a_levels)
+
+
 def parse_mosquitto_acl(text: str) -> AclPolicy:
     """Parse a Mosquitto `acl_file` into an immutable `AclPolicy` (fail-closed)."""
     rules: dict[str, list[AclRule]] = {}
@@ -100,6 +138,9 @@ def parse_mosquitto_acl(text: str) -> AclPolicy:
                 pattern = parts[2]
             else:
                 raise ValueError(f"acl line {lineno}: invalid topic directive: {raw_line!r}")
+            levels = pattern.split("/")
+            if any(tok == "#" for tok in levels[:-1]):
+                raise ValueError(f"acl line {lineno}: invalid '#' wildcard placement: {pattern!r}")
             rules[current_user].append(
                 AclRule(username=current_user, access=access, pattern=pattern)
             )
@@ -122,11 +163,15 @@ def verify_n22_invariants(
     historian_user: str = "historian_consumer",
     hitl_user: str = "hitl_console",
 ) -> list[str]:
-    """Formally verify charter §14 N22 least-privilege invariants across all principals & topics.
+    """Formally verify charter §14 N22 least-privilege invariants across all principals & rules.
 
-    `edge_publishers` maps each edge username -> `(enterprise, site)` (e.g.
-    `{"edge_site_a": ("enterprise", "site_a")}`). Returns a list of violation descriptions;
-    an empty list proves every N22 invariant holds over the finite topic universe.
+    Performs BOTH:
+    1. Rule-level formal containment proof over the infinite MQTT topic space
+       (`mqtt_pattern_subset_of`), guaranteeing no principal has any `write` or `readwrite`
+       rule outside its charter §14 N22 allowed write patterns (catching arbitrary
+       out-of-scope grants like `untested/secret/#`).
+    2. Concrete positive/negative authorization checks across all Sparkplug message types and UNS
+       subtrees.
     """
     violations: list[str] = []
 
@@ -136,7 +181,42 @@ def verify_n22_invariants(
         violations.append(f"missing required N22 principals: {missing}")
         return violations
 
-    # Build exhaustive probe topic universe covering every Sparkplug message type and UNS branch.
+    # Rule-level formal containment proof: define the exact allowed write patterns per principal.
+    allowed_write_patterns: dict[str, tuple[str, ...]] = {
+        primary_host_user: ("spBv1.0/STATE/#",),
+        historian_user: (),
+        hitl_user: ("spBv1.0/+/NCMD/#", "spBv1.0/+/DCMD/#"),
+    }
+    for user, (enterprise, site) in sorted(edge_publishers.items()):
+        group = f"{enterprise}:{site}"
+        allowed_write_patterns[user] = (
+            f"spBv1.0/{group}/NBIRTH/#",
+            f"spBv1.0/{group}/NDEATH/#",
+            f"spBv1.0/{group}/NDATA/#",
+            f"spBv1.0/{group}/DBIRTH/#",
+            f"spBv1.0/{group}/DDEATH/#",
+            f"spBv1.0/{group}/DDATA/#",
+            f"{enterprise}/{site}/#",
+        )
+
+    for user, user_rules in sorted(policy.rules_by_user.items()):
+        write_rules = [r for r in user_rules if r.access in ("write", "readwrite")]
+        if user not in allowed_write_patterns:
+            if write_rules:
+                violations.append(
+                    f"N22 violation: unexpected principal {user!r} has write rules: "
+                    f"{[r.pattern for r in write_rules]}"
+                )
+            continue
+        allowed_pats = allowed_write_patterns[user]
+        for rule in write_rules:
+            if not any(mqtt_pattern_subset_of(rule.pattern, pat) for pat in allowed_pats):
+                violations.append(
+                    f"N22 rule-containment violation: {user!r} has out-of-scope "
+                    f"{rule.access} rule on {rule.pattern!r}"
+                )
+
+    # Concrete probe topic checks covering every Sparkplug message type and UNS branch.
     state_topics = ("spBv1.0/STATE/primary-host", "spBv1.0/STATE/other-host")
     cmd_topics: list[str] = []
     edge_own_write_topics: dict[str, list[str]] = {}

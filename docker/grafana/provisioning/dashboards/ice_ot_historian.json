@@ -10,14 +10,14 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "1-Minute Good Telemetry Rollups (N10/N11)",
+      "title": "1-Minute Good Telemetry Gap-Filled Series (N10/N11)",
       "datasource": {"type": "grafana-postgresql-datasource", "uid": "ice-timescaledb"},
       "gridPos": {"h": 9, "w": 12, "x": 0, "y": 0},
       "targets": [
         {
           "refId": "A",
           "format": "time_series",
-          "rawSql": "SELECT bucket AS time, metric_id AS metric, avg_value AS value FROM ts_historian.telemetry_1m WHERE $__timeFilter(bucket) ORDER BY bucket"
+          "rawSql": "SELECT g.bucket AS time, r.metric_id AS metric, g.value AS value FROM ts_historian.metric_registry r CROSS JOIN LATERAL ts_historian.gapfilled_series(r.metric_id, $__timeFrom(), $__timeTo(), INTERVAL '1 minute') g ORDER BY g.bucket"
         }
       ]
     },
@@ -37,10 +37,24 @@
     },
     {
       "id": 3,
-      "type": "table",
-      "title": "ISA-18.2 Alarm Events & EEMUA-191 Rate (N20)",
+      "type": "timeseries",
+      "title": "EEMUA-191 10-Minute Alarm Rate KPI (N20, Flood > 10)",
       "datasource": {"type": "grafana-postgresql-datasource", "uid": "ice-timescaledb"},
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 9},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket_gapfill(INTERVAL '10 minutes', ts, $__timeFrom(), $__timeTo()) AS time, COALESCE(COUNT(*) FILTER (WHERE alarm_state = 'Unack-Alarm'), 0) AS alarms_per_10m FROM ts_historian.events WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "ISA-18.2 Alarm & Event Log (N20)",
+      "datasource": {"type": "grafana-postgresql-datasource", "uid": "ice-timescaledb"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 9},
       "targets": [
         {
           "refId": "A",

@@ -44,8 +44,10 @@ from scada_harmonizer.runtime import (
     RawSiteObservation,
     SparkplugHistorianConsumer,
     SparkplugUnsPublisher,
+    TimescaleDbHistorianSink,
     format_timescale_upsert_sql,
     load_mosquitto_acl,
+    mqtt_pattern_subset_of,
     mqtt_topic_matches,
     parse_mosquitto_acl,
     stream_observations_to_broker,
@@ -175,6 +177,30 @@ def test_formal_n22_acl_policy_verifies_committed_acl_and_rejects_mutations() ->
     cross_violations = verify_n22_invariants(bad_cross, edge_publishers=edges)
     assert any("command" in v for v in cross_violations)
     assert any("foreign" in v for v in cross_violations)
+
+    # 5. Rule-level containment catches arbitrary out-of-scope write grants (`untested/secret/#`).
+    assert mqtt_pattern_subset_of("spBv1.0/STATE/host-1", "spBv1.0/STATE/#") is True
+    assert mqtt_pattern_subset_of("untested/secret/#", "spBv1.0/STATE/#") is False
+    bad_secret_hist = parse_mosquitto_acl(
+        base_text.replace(
+            "user historian_consumer\n",
+            "user historian_consumer\ntopic write untested/secret/#\n",
+        )
+    )
+    assert any(
+        "untested/secret/#" in v
+        for v in verify_n22_invariants(bad_secret_hist, edge_publishers=edges)
+    )
+    bad_secret_edge = parse_mosquitto_acl(
+        base_text.replace(
+            "user edge_site_a\n",
+            "user edge_site_a\ntopic write untested/secret/#\n",
+        )
+    )
+    assert any(
+        "untested/secret/#" in v
+        for v in verify_n22_invariants(bad_secret_edge, edge_publishers=edges)
+    )
 
 
 def test_formal_historian_n9_n10_n11_invariants_across_random_and_exhaustive_traces() -> None:
@@ -469,7 +495,246 @@ def test_docker_compose_timescaledb_and_grafana_n22_n11_structure() -> None:
     assert ds["datasources"][0]["jsonData"]["timescaledb"] is True
 
     dash = json.loads(GRAFANA_DASH_PATH.read_text(encoding="utf-8"))
-    assert len(dash["panels"]) == 3
+    assert len(dash["panels"]) == 4
+    sql_panels = [p["targets"][0]["rawSql"] for p in dash["panels"]]
+    assert any("gapfilled_series" in s for s in sql_panels)
+    assert any("alarms_per_10m" in s for s in sql_panels)
+
+    # Verify docker/mosquitto/entrypoint.sh fails closed when required env vars are absent.
+    entrypoint = DOCKER_DIR / "mosquitto" / "entrypoint.sh"
+    res = subprocess.run(
+        ["/bin/sh", str(entrypoint)],
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode != 0
+    assert "must be set" in res.stderr
+
+
+def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelving() -> None:
+    """Verify TimescaleDbHistorianSink SQL, N9 replay guards, N11 boundaries, and N20 shelving."""
+
+    class _FakeCursor:
+        def __init__(
+            self, log: list[tuple[str, tuple[Any, ...]]], next_row: tuple[Any, ...] | None
+        ) -> None:
+            self._log = log
+            self._next_row = next_row
+            self.rowcount = 2
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> None:
+            self._log.append((query, params))
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._next_row
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, _exc_type: Any, _exc: Any, _tb: Any) -> None:
+            return None
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.log: list[tuple[str, tuple[Any, ...]]] = []
+            self.commits = 0
+            self.next_row: tuple[Any, ...] | None = (1,)
+
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor(self.log, self.next_row)
+
+        def commit(self) -> None:
+            self.commits += 1
+
+    conn = _FakeConn()
+    ts_sink = TimescaleDbHistorianSink(conn)
+    m = "enterprise/site_a/area-1/unit-1/reactor/R-101/pressure"
+    live_rec = HistorianRecord(
+        ts_utc_ms=10_000,
+        metric_id=m,
+        value=1250.0,
+        unece_unit=UneceUnitCode.KPA,
+        quality=Quality.GOOD,
+        is_historical=False,
+        source_group_id="enterprise:site_a",
+        source_node_id="site_a-edge",
+        source_device_id="R-101",
+        bd_seq=0,
+    )
+    assert ts_sink.insert_telemetry(live_rec) is True
+    assert any("ON CONFLICT (ts, metric_id) DO NOTHING RETURNING 1" in q for q, _ in conn.log)
+    assert any("ts_historian.current_state" in q for q, _ in conn.log)
+
+    # Historical backfill writes telemetry only and never updates current_state.
+    conn.log.clear()
+    hist_rec = live_rec.model_copy(update={"ts_utc_ms": 5_000, "is_historical": True})
+    assert ts_sink.insert_telemetry(hist_rec) is True
+    assert not any("ts_historian.current_state" in q for q, _ in conn.log)
+
+    # Duplicate telemetry returns False (ON CONFLICT DO NOTHING returned no row).
+    conn.next_row = None
+    assert ts_sink.insert_telemetry(live_rec) is False
+    assert (
+        ts_sink.mark_node_stale(
+            source_group_id="enterprise:site_a", source_node_id="site_a-edge", ts_utc_ms=20_000
+        )
+        == 2
+    )
+    assert (
+        ts_sink.mark_device_stale(
+            source_group_id="enterprise:site_a",
+            source_node_id="site_a-edge",
+            source_device_id="R-101",
+            ts_utc_ms=20_000,
+        )
+        == 2
+    )
+
+    # Consumer N9 guard: duplicate (ts, metric) and is_historical=True replays never fire alarms.
+    mem = InMemoryHistorianSink()
+    mem.register_interpolation(m, InterpolationType.LINEAR)
+    mem.register_interpolation("m_step", InterpolationType.STEP)
+    rule = AlarmRule(rule_id="HI", metric_id=m, priority="High", high_limit=100.0, deadband=10.0)
+    eng = Isa182AlarmEngine([rule])
+    consumer = SparkplugHistorianConsumer(sink=mem, alarm_engine=eng)
+
+    hist_payload = json.dumps(
+        {
+            "value": 150.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 500,
+            "is_historical": True,
+        }
+    ).encode("utf-8")
+    assert consumer.process_mqtt_frame(m, hist_payload) == 1
+    assert m not in mem.current_state
+    assert mem.events == []
+
+    live_hi = json.dumps(
+        {
+            "value": 120.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 1000,
+            "is_historical": False,
+        }
+    ).encode("utf-8")
+    live_lo = json.dumps(
+        {
+            "value": 50.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 2000,
+            "is_historical": False,
+        }
+    ).encode("utf-8")
+    dup_ts_hi = json.dumps(
+        {
+            "value": 120.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 2000,
+            "is_historical": False,
+        }
+    ).encode("utf-8")
+    assert consumer.process_mqtt_frame(m, live_hi) == 1
+    assert consumer.process_mqtt_frame(m, live_lo) == 1
+    # Duplicate (ts=2000, m) is dropped idempotently AND must not fire a third alarm event!
+    assert consumer.process_mqtt_frame(m, dup_ts_hi) == 0
+    assert [e.alarm_state for e in mem.events] == [AlarmState.UNACK_ALARM, AlarmState.RTN_UNACK]
+
+    # N11 boundary lookback/lookahead on empty windows (change-only data).
+    t0 = 60_000
+    mem.insert_telemetry(
+        HistorianRecord(
+            ts_utc_ms=0,
+            metric_id="m_step",
+            value=1.0,
+            unece_unit=UneceUnitCode.P1,
+            quality=Quality.GOOD,
+            source_group_id="g",
+            source_node_id="n",
+            source_device_id="d",
+        )
+    )
+    step_pts = mem.gapfill_series(
+        "m_step", start_utc_ms=t0, end_utc_ms=t0 + 180_000, bucket_ms=60_000
+    )
+    assert [p.value for p in step_pts] == [1.0, 1.0, 1.0]
+
+    mem.register_interpolation("m_lin_boundary", InterpolationType.LINEAR)
+    mem.insert_telemetry(
+        HistorianRecord(
+            ts_utc_ms=0,
+            metric_id="m_lin_boundary",
+            value=10.0,
+            unece_unit=UneceUnitCode.KPA,
+            quality=Quality.GOOD,
+            source_group_id="g",
+            source_node_id="n",
+            source_device_id="d",
+        )
+    )
+    mem.insert_telemetry(
+        HistorianRecord(
+            ts_utc_ms=240_000,
+            metric_id="m_lin_boundary",
+            value=50.0,
+            unece_unit=UneceUnitCode.KPA,
+            quality=Quality.GOOD,
+            source_group_id="g",
+            source_node_id="n",
+            source_device_id="d",
+        )
+    )
+    lin_pts = mem.gapfill_series(
+        "m_lin_boundary", start_utc_ms=60_000, end_utc_ms=180_000, bucket_ms=60_000
+    )
+    assert [p.value for p in lin_pts] == pytest.approx([20.0, 30.0])
+
+    # N20 ISA-18.2 shelving suppresses alarm activations during shelf and resumes after expiry.
+    eng2 = Isa182AlarmEngine(
+        [AlarmRule(rule_id="S1", metric_id="m_sh", high_limit=100.0, deadband=10.0)]
+    )
+    eng2.shelve("S1", ts_utc_ms=10_000, duration_ms=60_000, operator="op-1", reason="sensor swap")
+    assert eng2.is_shelved("S1", as_of_utc_ms=30_000) is True
+    assert (
+        eng2.evaluate(
+            HistorianRecord(
+                ts_utc_ms=30_000,
+                metric_id="m_sh",
+                value=200.0,
+                unece_unit=UneceUnitCode.KPA,
+                quality=Quality.GOOD,
+                source_group_id="g",
+                source_node_id="n",
+                source_device_id="d",
+            )
+        )
+        == []
+    )
+    assert eng2.eemua_191_alarm_rate_10m(as_of_utc_ms=30_000) == 0
+    # After shelf expiry (70_000 >= 10_000 + 60_000), high sample activates alarm normally.
+    assert eng2.is_shelved("S1", as_of_utc_ms=70_000) is False
+    ev_after = eng2.evaluate(
+        HistorianRecord(
+            ts_utc_ms=70_000,
+            metric_id="m_sh",
+            value=200.0,
+            unece_unit=UneceUnitCode.KPA,
+            quality=Quality.GOOD,
+            source_group_id="g",
+            source_node_id="n",
+            source_device_id="d",
+        )
+    )
+    assert len(ev_after) == 1
+    assert ev_after[0].alarm_state == AlarmState.UNACK_ALARM
+    ts_sink.record_alarm_event(ev_after[0])
+    assert any("INSERT INTO ts_historian.events" in q for q, _ in conn.log)
 
 
 def test_live_mosquitto_n22_auth_acl_enforcement_and_historian_consumer(tmp_path: Path) -> None:

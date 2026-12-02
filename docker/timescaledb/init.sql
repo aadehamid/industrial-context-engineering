@@ -146,7 +146,19 @@ BEGIN
         RETURN QUERY
         SELECT
             time_bucket_gapfill(p_bucket, t.ts, p_start, p_end) AS bucket,
-            locf(AVG(t.value)) AS value,
+            locf(
+                AVG(t.value),
+                (
+                    SELECT prev.value
+                    FROM ts_historian.telemetry prev
+                    WHERE prev.metric_id = p_metric_id
+                      AND prev.quality = 'Good'
+                      AND prev.value IS NOT NULL
+                      AND prev.ts < p_start
+                    ORDER BY prev.ts DESC
+                    LIMIT 1
+                )
+            ) AS value,
             v_mode AS interpolation_mode
         FROM ts_historian.telemetry t
         WHERE t.metric_id = p_metric_id
@@ -159,7 +171,29 @@ BEGIN
         RETURN QUERY
         SELECT
             time_bucket_gapfill(p_bucket, t.ts, p_start, p_end) AS bucket,
-            interpolate(AVG(t.value)) AS value,
+            interpolate(
+                AVG(t.value),
+                (
+                    SELECT (prev.ts, prev.value)
+                    FROM ts_historian.telemetry prev
+                    WHERE prev.metric_id = p_metric_id
+                      AND prev.quality = 'Good'
+                      AND prev.value IS NOT NULL
+                      AND prev.ts < p_start
+                    ORDER BY prev.ts DESC
+                    LIMIT 1
+                ),
+                (
+                    SELECT (nxt.ts, nxt.value)
+                    FROM ts_historian.telemetry nxt
+                    WHERE nxt.metric_id = p_metric_id
+                      AND nxt.quality = 'Good'
+                      AND nxt.value IS NOT NULL
+                      AND nxt.ts >= p_end
+                    ORDER BY nxt.ts ASC
+                    LIMIT 1
+                )
+            ) AS value,
             v_mode AS interpolation_mode
         FROM ts_historian.telemetry t
         WHERE t.metric_id = p_metric_id
