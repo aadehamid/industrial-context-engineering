@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-12-02 UTC (Generalized ICE contract package `ice-contracts-v1.2.0`, Phase 2 N22 Mosquitto Docker Compose + rule-level ACL formal verifier, and Phase 3a OT TimescaleDB historian schema, `TimescaleDbHistorianSink`, Grafana provisioning, and in-process MQTT historian/ISA-18.2 alerting runtime ready: `docker/docker-compose.yml` `--profile ot-core` (`mosquitto` N22 auth/ACLs, `timescaledb` `ts_historian` hypertables + `1m` continuous aggregate + boundary-aware `gapfilled_series`, `grafana` provisioned datasource/4-panel dashboard including EEMUA-191 10-minute rate KPI), and `src/scada_harmonizer/runtime/` (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`, `n22_acl.py`, `historian.py`) with `200` passing tests. Containerized historian consumer daemon deployment, 24 h store-and-forward drill, and Phase 4a central EMQX site-forwarder remain next. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-12-03 UTC (Generalized ICE contract package `ice-contracts-v1.2.0`, Phase 2 N22 Mosquitto Docker Compose + rule-level ACL formal verifier, and Phase 3a OT TimescaleDB historian schema, `TimescaleDbHistorianSink`, Grafana provisioning, and in-process MQTT historian/ISA-18.2 alerting runtime ready: `docker/docker-compose.yml` `--profile ot-core` (`mosquitto` N22 auth/ACLs, `timescaledb` `ts_historian` hypertables + `1m` continuous aggregate + boundary-aware `gapfilled_series`, `grafana` provisioned datasource/4-panel dashboard including EEMUA-191 10-minute rate KPI), and `src/scada_harmonizer/runtime/` (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`, `n22_acl.py`, `historian.py`) with `202` passing tests. Containerized historian consumer daemon deployment, 24 h store-and-forward drill, and Phase 4a central EMQX site-forwarder remain next. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -13,7 +13,7 @@ The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
 [The project charter](docs/LSC-001_Problem_Statement_and_Project_Charter.md)
 defines the project. This file owns continuity and current status.
 
-## 2. Current status (2026-12-02)
+## 2. Current status (2026-12-03)
 
 Ecosystem alignment (2026-12-02): `README.md`, `LSC-REF-001`, `LSC-003`, and
 `LSC-REG-002` now align around the unified five-repository model (`EPM -> PPC ->
@@ -126,7 +126,7 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | Historical R2 `lagos-chem-l0` bucket (18 objects, `2,744,948,808` bytes) was inventoried and retired on 2026-11-27 under PPC `ADR-0057`; observable PPC Refinery A exports live in `pearland-petroleum-corp` |
 | R2 object I/O | Historical R2 `lagos-chem-l0` retired (`ADR-0057`). No package R2 reader yet; future observable OT reads target consumer observable buckets (for PPC, `pearland-petroleum-corp`), never hidden-truth buckets |
-| Tests | **200 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT tests use loopback `127.0.0.1` Mosquitto), no full warehouse |
+| Tests | **202 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT tests use loopback `127.0.0.1` Mosquitto), no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` (pre-PPC synthetic data superseded as enterprise truth per 2026-11-30 owner ruling; kept as unit-test code) |
 | Reusable contracts (`ice-contracts-v1.2.0`) & Phase 2–3a runtime | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py`, `runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py,n22_acl.py,historian.py}`, `docker/{docker-compose.yml,mosquitto/,timescaledb/,grafana/}` |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |
@@ -215,7 +215,7 @@ Both generalized reusable ICE contract schemas (supporting arbitrary enterprise/
 1. Declarative tag-to-ISA-95 mapping contract (`config/mappings/mapping-table.schema.json`, `config/mappings/units.yaml`, `src/scada_harmonizer/datagen/plc_mapping/models.py`).
 2. Declarative Sparkplug B 3.0 and retained ISA-95 UNS publication contract (`config/mappings/sparkplug-uns-contract.schema.json`, `src/scada_harmonizer/datagen/sparkplug/contracts.py`).
 3. Phase 2–3a runtime: declarative harmonization mapper, Sparkplug B 3.0 / retained ISA-95 UNS publisher, live `paho-mqtt` broker transport (`runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py}`), rule-level formal N22 ACL verifier (`runtime/n22_acl.py`), and Phase 3a OT historian consumer, `TimescaleDbHistorianSink`, boundary-aware N11 gap-fill, and ISA-18.2 alerting with shelving (`runtime/historian.py`).
-4. Local `ot-core` Docker Compose infrastructure (`docker/docker-compose.yml`, `docker/mosquitto/`, `docker/timescaledb/init.sql`, `docker/grafana/provisioning/`): authenticated Mosquitto with N22 ACLs, TimescaleDB `ts_historian` hypertables (`UNIQUE (ts, metric_id)` N9, 4-state quality N10, `telemetry_1m` continuous aggregate & boundary-aware `gapfilled_series` N11, `events` N20), and provisioned Grafana dashboard with gap-filled series and EEMUA-191 10-minute alarm rate KPI.
+4. Local `ot-core` Docker Compose infrastructure (`docker/docker-compose.yml`, `docker/mosquitto/`, `docker/timescaledb/init.sql`, `docker/grafana/provisioning/`): authenticated Mosquitto with N22 ACLs, TimescaleDB `ts_historian` hypertables (`PRIMARY KEY (ts, metric_id)` N9, 4-state quality N10, `telemetry_1m` continuous aggregate & boundary-aware `gapfilled_series` N11, `events` N20), and provisioned Grafana dashboard with gap-filled series and EEMUA-191 10-minute alarm rate KPI.
 
 ### Next build session — Phase 3b containerized historian daemon and Phase 4a central EMQX
 

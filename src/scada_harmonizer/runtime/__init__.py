@@ -12,6 +12,7 @@ from scada_harmonizer.runtime.historian import (
     Isa182AlarmEngine,
     LiveMqttHistorianRunner,
     SparkplugHistorianConsumer,
+    StaleSources,
     TimescaleDbHistorianSink,
     format_timescale_upsert_sql,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "RecordingMqttTransport",
     "SparkplugHistorianConsumer",
     "SparkplugUnsPublisher",
+    "StaleSources",
     "StreamPublishSummary",
     "TimescaleDbHistorianSink",
     "format_timescale_upsert_sql",

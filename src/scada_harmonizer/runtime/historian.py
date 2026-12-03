@@ -118,6 +118,15 @@ class GapFillPoint:
     interpolation_type: InterpolationType
 
 
+@dataclass(frozen=True)
+class StaleSources:
+    """Persisted N10 dead-node/dead-device latches and device ownership from `current_state`."""
+
+    dead_nodes: frozenset[tuple[str, str]]
+    dead_devices: frozenset[tuple[str, str, str]]
+    device_owners: dict[tuple[str, str], str]
+
+
 class HistorianSink(Protocol):
     """Storage interface for `ts_historian` (in-memory deterministic sink or TimescaleDB SQL)."""
 
@@ -142,7 +151,24 @@ class HistorianSink(Protocol):
         reason: str = "DDEATH",
     ) -> int: ...
 
+    def clear_node_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+    ) -> int: ...
+
+    def clear_device_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        source_device_id: str,
+    ) -> int: ...
+
     def record_alarm_event(self, event: AlarmEvent) -> None: ...
+
+    def stale_sources(self) -> StaleSources: ...
 
 
 class InMemoryHistorianSink:
@@ -174,7 +200,7 @@ class InMemoryHistorianSink:
         return list(self._events)
 
     def insert_telemetry(self, record: HistorianRecord) -> bool:
-        """Insert idempotently (`UNIQUE (ts, metric_id) ON CONFLICT DO NOTHING`, N9).
+        """Insert idempotently (`PRIMARY KEY (ts, metric_id) ON CONFLICT DO NOTHING`, N9).
 
         Returns True if inserted as a new row, False if dropped as an idempotent duplicate.
         Live (`not is_historical`) samples monotonically update `current_state`.
@@ -215,11 +241,18 @@ class InMemoryHistorianSink:
         for metric_id, state in list(self._current_state.items()):
             if state.source_group_id == source_group_id and state.source_node_id == source_node_id:
                 new_ts = max(state.ts_utc_ms, ts_utc_ms)
+                next_reason = (
+                    "NDEATH+DDEATH"
+                    if reason == "NDEATH"
+                    and state.quality == Quality.STALE
+                    and state.quality_reason in ("DDEATH", "NDEATH+DDEATH")
+                    else reason
+                )
                 self._current_state[metric_id] = state.model_copy(
                     update={
                         "ts_utc_ms": new_ts,
                         "quality": Quality.STALE,
-                        "quality_reason": reason,
+                        "quality_reason": next_reason,
                     }
                 )
                 updated += 1
@@ -243,18 +276,101 @@ class InMemoryHistorianSink:
                 and state.source_device_id == source_device_id
             ):
                 new_ts = max(state.ts_utc_ms, ts_utc_ms)
+                next_reason = (
+                    "NDEATH+DDEATH"
+                    if reason == "DDEATH"
+                    and state.quality == Quality.STALE
+                    and state.quality_reason in ("NDEATH", "NDEATH+DDEATH")
+                    else reason
+                )
                 self._current_state[metric_id] = state.model_copy(
                     update={
                         "ts_utc_ms": new_ts,
                         "quality": Quality.STALE,
-                        "quality_reason": reason,
+                        "quality_reason": next_reason,
                     }
+                )
+                updated += 1
+        return updated
+
+    def clear_node_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+    ) -> int:
+        """Clear persisted `NDEATH` reason on NBIRTH while preserving any active `DDEATH` latch."""
+        updated = 0
+        for metric_id, state in list(self._current_state.items()):
+            if (
+                state.source_group_id == source_group_id
+                and state.source_node_id == source_node_id
+                and state.quality == Quality.STALE
+                and state.quality_reason in ("NDEATH", "NDEATH+DDEATH")
+            ):
+                next_reason = (
+                    "DDEATH" if state.quality_reason == "NDEATH+DDEATH" else "NBIRTH_PENDING_DATA"
+                )
+                self._current_state[metric_id] = state.model_copy(
+                    update={"quality_reason": next_reason}
+                )
+                updated += 1
+        return updated
+
+    def clear_device_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        source_device_id: str,
+    ) -> int:
+        """Clear persisted `DDEATH` reason on DBIRTH while preserving any active `NDEATH` latch."""
+        updated = 0
+        for metric_id, state in list(self._current_state.items()):
+            if (
+                state.source_group_id == source_group_id
+                and state.source_node_id == source_node_id
+                and state.source_device_id == source_device_id
+                and state.quality == Quality.STALE
+                and state.quality_reason in ("DDEATH", "NDEATH+DDEATH")
+            ):
+                next_reason = (
+                    "NDEATH" if state.quality_reason == "NDEATH+DDEATH" else "DBIRTH_PENDING_DATA"
+                )
+                self._current_state[metric_id] = state.model_copy(
+                    update={"quality_reason": next_reason}
                 )
                 updated += 1
         return updated
 
     def record_alarm_event(self, event: AlarmEvent) -> None:
         self._events.append(event)
+
+    def stale_sources(self) -> StaleSources:
+        """Return latched dead nodes, dead devices, and device owners from `current_state`."""
+        dead_nodes: set[tuple[str, str]] = set()
+        dead_devices: set[tuple[str, str, str]] = set()
+        device_owners: dict[tuple[str, str], str] = {}
+        for state in self._current_state.values():
+            if state.quality != Quality.STALE:
+                continue
+            if state.quality_reason in ("NDEATH", "NDEATH+DDEATH"):
+                device_owners[(state.source_group_id, state.source_device_id)] = (
+                    state.source_node_id
+                )
+                dead_nodes.add((state.source_group_id, state.source_node_id))
+            if state.quality_reason in ("DDEATH", "NDEATH+DDEATH"):
+                device_owners[(state.source_group_id, state.source_device_id)] = (
+                    state.source_node_id
+                )
+                dead_devices.add(
+                    (state.source_group_id, state.source_node_id, state.source_device_id)
+                )
+        return StaleSources(
+            dead_nodes=frozenset(dead_nodes),
+            dead_devices=frozenset(dead_devices),
+            device_owners=device_owners,
+        )
 
     def gapfill_series(
         self,
@@ -331,6 +447,7 @@ class InMemoryHistorianSink:
 class _DbCursorProtocol(Protocol):
     def execute(self, query: str, params: tuple[Any, ...] = ...) -> Any: ...
     def fetchone(self) -> tuple[Any, ...] | None: ...
+    def fetchall(self) -> list[tuple[Any, ...]]: ...
     @property
     def rowcount(self) -> int: ...
     def __enter__(self) -> _DbCursorProtocol: ...
@@ -393,10 +510,14 @@ class TimescaleDbHistorianSink:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE ts_historian.current_state "
-                "SET quality = 'Stale', quality_reason = %s, "
+                "SET quality = 'Stale', "
+                "quality_reason = CASE "
+                "WHEN %s = 'NDEATH' AND quality = 'Stale' "
+                "AND quality_reason IN ('DDEATH', 'NDEATH+DDEATH') "
+                "THEN 'NDEATH+DDEATH' ELSE %s END, "
                 "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
                 "WHERE source_group_id = %s AND source_node_id = %s",
-                (reason, ts_utc_ms, source_group_id, source_node_id),
+                (reason, reason, ts_utc_ms, source_group_id, source_node_id),
             )
             updated = max(0, int(cur.rowcount))
         self._conn.commit()
@@ -414,10 +535,56 @@ class TimescaleDbHistorianSink:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE ts_historian.current_state "
-                "SET quality = 'Stale', quality_reason = %s, "
+                "SET quality = 'Stale', "
+                "quality_reason = CASE "
+                "WHEN %s = 'DDEATH' AND quality = 'Stale' "
+                "AND quality_reason IN ('NDEATH', 'NDEATH+DDEATH') "
+                "THEN 'NDEATH+DDEATH' ELSE %s END, "
                 "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
                 "WHERE source_group_id = %s AND source_node_id = %s AND source_device_id = %s",
-                (reason, ts_utc_ms, source_group_id, source_node_id, source_device_id),
+                (reason, reason, ts_utc_ms, source_group_id, source_node_id, source_device_id),
+            )
+            updated = max(0, int(cur.rowcount))
+        self._conn.commit()
+        return updated
+
+    def clear_node_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+    ) -> int:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ts_historian.current_state "
+                "SET quality_reason = CASE "
+                "WHEN quality_reason = 'NDEATH+DDEATH' THEN 'DDEATH' "
+                "ELSE 'NBIRTH_PENDING_DATA' END, updated_at = NOW() "
+                "WHERE source_group_id = %s AND source_node_id = %s "
+                "AND quality = 'Stale' AND quality_reason IN ('NDEATH', 'NDEATH+DDEATH')",
+                (source_group_id, source_node_id),
+            )
+            updated = max(0, int(cur.rowcount))
+        self._conn.commit()
+        return updated
+
+    def clear_device_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        source_device_id: str,
+    ) -> int:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ts_historian.current_state "
+                "SET quality_reason = CASE "
+                "WHEN quality_reason = 'NDEATH+DDEATH' THEN 'NDEATH' "
+                "ELSE 'DBIRTH_PENDING_DATA' END, updated_at = NOW() "
+                "WHERE source_group_id = %s AND source_node_id = %s "
+                "AND source_device_id = %s "
+                "AND quality = 'Stale' AND quality_reason IN ('DDEATH', 'NDEATH+DDEATH')",
+                (source_group_id, source_node_id, source_device_id),
             )
             updated = max(0, int(cur.rowcount))
         self._conn.commit()
@@ -440,6 +607,39 @@ class TimescaleDbHistorianSink:
                 ),
             )
         self._conn.commit()
+
+    def stale_sources(self) -> StaleSources:
+        """Reconstruct dead nodes, dead devices, and owners from `ts_historian.current_state`."""
+        dead_nodes: set[tuple[str, str]] = set()
+        dead_devices: set[tuple[str, str, str]] = set()
+        device_owners: dict[tuple[str, str], str] = {}
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "SELECT DISTINCT source_group_id, source_node_id, source_device_id, quality_reason "
+                "FROM ts_historian.current_state "
+                "WHERE quality = 'Stale' "
+                "AND quality_reason IN ('NDEATH', 'DDEATH', 'NDEATH+DDEATH')"
+            )
+            rows = cur.fetchall()
+        self._conn.commit()
+        for row in rows:
+            group_id, node_id, device_id, reason = (
+                str(row[0]),
+                str(row[1]),
+                str(row[2]),
+                None if row[3] is None else str(row[3]),
+            )
+            if reason in ("NDEATH", "NDEATH+DDEATH"):
+                device_owners[(group_id, device_id)] = node_id
+                dead_nodes.add((group_id, node_id))
+            if reason in ("DDEATH", "NDEATH+DDEATH"):
+                device_owners[(group_id, device_id)] = node_id
+                dead_devices.add((group_id, node_id, device_id))
+        return StaleSources(
+            dead_nodes=frozenset(dead_nodes),
+            dead_devices=frozenset(dead_devices),
+            device_owners=device_owners,
+        )
 
 
 @dataclass
@@ -639,6 +839,15 @@ class SparkplugHistorianConsumer:
         self._aliases: dict[tuple[str, str, str], dict[int, str]] = {}
         # Track historical flags announced on Sparkplug DBIRTH/DDATA frames per (group, device, ts).
         self._historical_markers: set[tuple[str, str, int]] = set()
+        # Reconstruct pre-restart N10 dead-node/device latches from persisted current_state.
+        self.hydrate_dead_state_from_sink()
+
+    def hydrate_dead_state_from_sink(self) -> None:
+        """Populate dead-node/device latches and device owners from persisted `Stale` rows."""
+        stale = self._sink.stale_sources()
+        self._dead_nodes.update(stale.dead_nodes)
+        self._dead_devices.update(stale.dead_devices)
+        self._device_owner.update(stale.device_owners)
 
     def process_mqtt_frame(self, topic: str, payload: bytes) -> int:
         """Decode one Sparkplug B 3.0 or 7-level ISA-95 UNS frame; return telemetry write count."""
@@ -655,6 +864,10 @@ class SparkplugHistorianConsumer:
         if frame.msg_type == SparkplugMessageType.NBIRTH:
             self._active_bd_seq[node_key] = frame.bd_seq
             self._dead_nodes.discard(node_key)
+            self._sink.clear_node_death_latch(
+                source_group_id=frame.group_id,
+                source_node_id=frame.edge_node_id,
+            )
             return 0
 
         if frame.msg_type == SparkplugMessageType.NDEATH:
@@ -689,6 +902,11 @@ class SparkplugHistorianConsumer:
         dev_key = (frame.group_id, frame.edge_node_id, device_id)
         if frame.msg_type == SparkplugMessageType.DBIRTH:
             self._dead_devices.discard(dev_key)
+            self._sink.clear_device_death_latch(
+                source_group_id=frame.group_id,
+                source_node_id=frame.edge_node_id,
+                source_device_id=device_id,
+            )
         alias_map = self._aliases.setdefault(dev_key, {})
 
         for item in frame.metrics:
@@ -737,10 +955,15 @@ class SparkplugHistorianConsumer:
         # Charter §14 N10: while an edge node or device is latched dead (after NDEATH/DDEATH
         # and before a new NBIRTH/DBIRTH), live UNS frames stay Stale and out of the Good path.
         if not is_hist:
-            if (group_id, edge_node_id) in self._dead_nodes:
+            node_dead = (group_id, edge_node_id) in self._dead_nodes
+            dev_dead = (group_id, edge_node_id, uns.equipment_id) in self._dead_devices
+            if node_dead and dev_dead:
+                quality = Quality.STALE
+                quality_reason = "NDEATH+DDEATH"
+            elif node_dead:
                 quality = Quality.STALE
                 quality_reason = "NDEATH"
-            elif (group_id, edge_node_id, uns.equipment_id) in self._dead_devices:
+            elif dev_dead:
                 quality = Quality.STALE
                 quality_reason = "DDEATH"
         rec = HistorianRecord(
