@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-12-02 UTC (Generalized ICE contract package `ice-contracts-v1.2.0`, Phase 2 N22 Mosquitto Docker Compose + rule-level ACL formal verifier, and Phase 3a OT TimescaleDB historian schema, `TimescaleDbHistorianSink`, Grafana provisioning, and in-process MQTT historian/ISA-18.2 alerting runtime ready: `docker/docker-compose.yml` `--profile ot-core` (`mosquitto` N22 auth/ACLs, `timescaledb` `ts_historian` hypertables + `1m` continuous aggregate + boundary-aware `gapfilled_series`, `grafana` provisioned datasource/4-panel dashboard including EEMUA-191 10-minute rate KPI), and `src/scada_harmonizer/runtime/` (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`, `n22_acl.py`, `historian.py`) with `202` passing tests. Containerized historian consumer daemon deployment, 24 h store-and-forward drill, and Phase 4a central EMQX site-forwarder remain next. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-12-03 UTC (Generalized ICE contract package `ice-contracts-v1.2.0`, Phase 2 N22 Mosquitto Docker Compose + rule-level ACL formal verifier, and Phase 3a OT TimescaleDB historian schema, `TimescaleDbHistorianSink`, Grafana provisioning, and in-process MQTT historian/ISA-18.2 alerting runtime ready: `docker/docker-compose.yml` `--profile ot-core` (`mosquitto` N22 auth/ACLs, `timescaledb` `ts_historian` hypertables + `1m` continuous aggregate + boundary-aware `gapfilled_series`, `grafana` provisioned datasource/4-panel dashboard including EEMUA-191 10-minute rate KPI), and `src/scada_harmonizer/runtime/` (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`, `n22_acl.py`, `historian.py`) with `202` passing tests. Containerized historian consumer daemon deployment, 24 h store-and-forward drill, and Phase 4a central EMQX site-forwarder remain next. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -13,7 +13,7 @@ The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
 [The project charter](docs/LSC-001_Problem_Statement_and_Project_Charter.md)
 defines the project. This file owns continuity and current status.
 
-## 2. Current status (2026-12-02)
+## 2. Current status (2026-12-03)
 
 Ecosystem alignment (2026-12-02): `README.md`, `LSC-REF-001`, `LSC-003`, and
 `LSC-REG-002` now align around the unified five-repository model (`EPM -> PPC ->

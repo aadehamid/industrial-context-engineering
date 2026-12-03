@@ -151,6 +151,21 @@ class HistorianSink(Protocol):
         reason: str = "DDEATH",
     ) -> int: ...
 
+    def clear_node_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+    ) -> int: ...
+
+    def clear_device_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        source_device_id: str,
+    ) -> int: ...
+
     def record_alarm_event(self, event: AlarmEvent) -> None: ...
 
     def stale_sources(self) -> StaleSources: ...
@@ -261,6 +276,50 @@ class InMemoryHistorianSink:
                         "quality": Quality.STALE,
                         "quality_reason": reason,
                     }
+                )
+                updated += 1
+        return updated
+
+    def clear_node_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+    ) -> int:
+        """Clear persisted `NDEATH` reason on NBIRTH while keeping `Stale` until fresh data."""
+        updated = 0
+        for metric_id, state in list(self._current_state.items()):
+            if (
+                state.source_group_id == source_group_id
+                and state.source_node_id == source_node_id
+                and state.quality == Quality.STALE
+                and state.quality_reason == "NDEATH"
+            ):
+                self._current_state[metric_id] = state.model_copy(
+                    update={"quality_reason": "NBIRTH_PENDING_DATA"}
+                )
+                updated += 1
+        return updated
+
+    def clear_device_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        source_device_id: str,
+    ) -> int:
+        """Clear persisted `DDEATH` reason on DBIRTH while keeping `Stale` until fresh data."""
+        updated = 0
+        for metric_id, state in list(self._current_state.items()):
+            if (
+                state.source_group_id == source_group_id
+                and state.source_node_id == source_node_id
+                and state.source_device_id == source_device_id
+                and state.quality == Quality.STALE
+                and state.quality_reason == "DDEATH"
+            ):
+                self._current_state[metric_id] = state.model_copy(
+                    update={"quality_reason": "DBIRTH_PENDING_DATA"}
                 )
                 updated += 1
         return updated
@@ -463,6 +522,44 @@ class TimescaleDbHistorianSink:
         self._conn.commit()
         return updated
 
+    def clear_node_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+    ) -> int:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ts_historian.current_state "
+                "SET quality_reason = 'NBIRTH_PENDING_DATA', updated_at = NOW() "
+                "WHERE source_group_id = %s AND source_node_id = %s "
+                "AND quality = 'Stale' AND quality_reason = 'NDEATH'",
+                (source_group_id, source_node_id),
+            )
+            updated = max(0, int(cur.rowcount))
+        self._conn.commit()
+        return updated
+
+    def clear_device_death_latch(
+        self,
+        *,
+        source_group_id: str,
+        source_node_id: str,
+        source_device_id: str,
+    ) -> int:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ts_historian.current_state "
+                "SET quality_reason = 'DBIRTH_PENDING_DATA', updated_at = NOW() "
+                "WHERE source_group_id = %s AND source_node_id = %s "
+                "AND source_device_id = %s "
+                "AND quality = 'Stale' AND quality_reason = 'DDEATH'",
+                (source_group_id, source_node_id, source_device_id),
+            )
+            updated = max(0, int(cur.rowcount))
+        self._conn.commit()
+        return updated
+
     def record_alarm_event(self, event: AlarmEvent) -> None:
         with self._conn.cursor() as cur:
             cur.execute(
@@ -493,6 +590,7 @@ class TimescaleDbHistorianSink:
                 "WHERE quality = 'Stale' AND quality_reason IN ('NDEATH', 'DDEATH')"
             )
             rows = cur.fetchall()
+        self._conn.commit()
         for row in rows:
             group_id, node_id, device_id, reason = (
                 str(row[0]),
@@ -735,6 +833,10 @@ class SparkplugHistorianConsumer:
         if frame.msg_type == SparkplugMessageType.NBIRTH:
             self._active_bd_seq[node_key] = frame.bd_seq
             self._dead_nodes.discard(node_key)
+            self._sink.clear_node_death_latch(
+                source_group_id=frame.group_id,
+                source_node_id=frame.edge_node_id,
+            )
             return 0
 
         if frame.msg_type == SparkplugMessageType.NDEATH:
@@ -769,6 +871,11 @@ class SparkplugHistorianConsumer:
         dev_key = (frame.group_id, frame.edge_node_id, device_id)
         if frame.msg_type == SparkplugMessageType.DBIRTH:
             self._dead_devices.discard(dev_key)
+            self._sink.clear_device_death_latch(
+                source_group_id=frame.group_id,
+                source_node_id=frame.edge_node_id,
+                source_device_id=device_id,
+            )
         alias_map = self._aliases.setdefault(dev_key, {})
 
         for item in frame.metrics:

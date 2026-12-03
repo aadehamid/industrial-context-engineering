@@ -1184,6 +1184,13 @@ def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
     )
     c2.process_mqtt_frame(nbirth.topic, nbirth.model_dump_json().encode("utf-8"))
     c2.process_mqtt_frame(dbirth.topic, dbirth.model_dump_json().encode("utf-8"))
+    # Even if the consumer restarts right after NBIRTH/DBIRTH before new data arrives,
+    # cleared death latches must NOT revive (rows stay Stale with *_PENDING_DATA until data).
+    assert shared_sink.current_state[m_node].quality == Quality.STALE
+    assert shared_sink.current_state[m_node].quality_reason == "NBIRTH_PENDING_DATA"
+    assert shared_sink.current_state[m_dev].quality == Quality.STALE
+    assert shared_sink.current_state[m_dev].quality_reason == "DBIRTH_PENDING_DATA"
+    c3 = SparkplugHistorianConsumer(sink=shared_sink, alarm_engine=c2_alarms)
     for topic, node_id in ((m_node, "edge-01"), (m_dev, "edge-02")):
         ok_uns = json.dumps(
             {
@@ -1195,7 +1202,7 @@ def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
                 "edge_node_id": node_id,
             }
         ).encode("utf-8")
-        assert c2.process_mqtt_frame(topic, ok_uns) == 1
+        assert c3.process_mqtt_frame(topic, ok_uns) == 1
     assert shared_sink.current_state[m_node].quality == Quality.GOOD
     assert shared_sink.current_state[m_dev].quality == Quality.GOOD
 
@@ -1226,13 +1233,14 @@ def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
     class _HydrateConn:
         def __init__(self, rows: list[tuple[Any, ...]]) -> None:
             self.log: list[tuple[str, tuple[Any, ...]]] = []
+            self.commits = 0
             self._rows = rows
 
         def cursor(self) -> _HydrateCursor:
             return _HydrateCursor(self.log, self._rows)
 
         def commit(self) -> None:
-            return None
+            self.commits += 1
 
     db_conn = _HydrateConn(
         [
@@ -1242,6 +1250,7 @@ def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
     )
     ts_sink = TimescaleDbHistorianSink(db_conn)
     c_db = SparkplugHistorianConsumer(sink=ts_sink)
+    assert db_conn.commits == 1
     assert any(
         "FROM ts_historian.current_state" in q and "quality = 'Stale'" in q for q, _ in db_conn.log
     )
