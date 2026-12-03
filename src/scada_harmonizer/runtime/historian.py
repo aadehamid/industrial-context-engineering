@@ -241,11 +241,18 @@ class InMemoryHistorianSink:
         for metric_id, state in list(self._current_state.items()):
             if state.source_group_id == source_group_id and state.source_node_id == source_node_id:
                 new_ts = max(state.ts_utc_ms, ts_utc_ms)
+                next_reason = (
+                    "NDEATH+DDEATH"
+                    if reason == "NDEATH"
+                    and state.quality == Quality.STALE
+                    and state.quality_reason in ("DDEATH", "NDEATH+DDEATH")
+                    else reason
+                )
                 self._current_state[metric_id] = state.model_copy(
                     update={
                         "ts_utc_ms": new_ts,
                         "quality": Quality.STALE,
-                        "quality_reason": reason,
+                        "quality_reason": next_reason,
                     }
                 )
                 updated += 1
@@ -267,14 +274,20 @@ class InMemoryHistorianSink:
                 state.source_group_id == source_group_id
                 and state.source_node_id == source_node_id
                 and state.source_device_id == source_device_id
-                and not (state.quality == Quality.STALE and state.quality_reason == "NDEATH")
             ):
                 new_ts = max(state.ts_utc_ms, ts_utc_ms)
+                next_reason = (
+                    "NDEATH+DDEATH"
+                    if reason == "DDEATH"
+                    and state.quality == Quality.STALE
+                    and state.quality_reason in ("NDEATH", "NDEATH+DDEATH")
+                    else reason
+                )
                 self._current_state[metric_id] = state.model_copy(
                     update={
                         "ts_utc_ms": new_ts,
                         "quality": Quality.STALE,
-                        "quality_reason": reason,
+                        "quality_reason": next_reason,
                     }
                 )
                 updated += 1
@@ -286,17 +299,20 @@ class InMemoryHistorianSink:
         source_group_id: str,
         source_node_id: str,
     ) -> int:
-        """Clear persisted `NDEATH` reason on NBIRTH while keeping `Stale` until fresh data."""
+        """Clear persisted `NDEATH` reason on NBIRTH while preserving any active `DDEATH` latch."""
         updated = 0
         for metric_id, state in list(self._current_state.items()):
             if (
                 state.source_group_id == source_group_id
                 and state.source_node_id == source_node_id
                 and state.quality == Quality.STALE
-                and state.quality_reason == "NDEATH"
+                and state.quality_reason in ("NDEATH", "NDEATH+DDEATH")
             ):
+                next_reason = (
+                    "DDEATH" if state.quality_reason == "NDEATH+DDEATH" else "NBIRTH_PENDING_DATA"
+                )
                 self._current_state[metric_id] = state.model_copy(
-                    update={"quality_reason": "NBIRTH_PENDING_DATA"}
+                    update={"quality_reason": next_reason}
                 )
                 updated += 1
         return updated
@@ -308,7 +324,7 @@ class InMemoryHistorianSink:
         source_node_id: str,
         source_device_id: str,
     ) -> int:
-        """Clear persisted `DDEATH` reason on DBIRTH while keeping `Stale` until fresh data."""
+        """Clear persisted `DDEATH` reason on DBIRTH while preserving any active `NDEATH` latch."""
         updated = 0
         for metric_id, state in list(self._current_state.items()):
             if (
@@ -316,10 +332,13 @@ class InMemoryHistorianSink:
                 and state.source_node_id == source_node_id
                 and state.source_device_id == source_device_id
                 and state.quality == Quality.STALE
-                and state.quality_reason == "DDEATH"
+                and state.quality_reason in ("DDEATH", "NDEATH+DDEATH")
             ):
+                next_reason = (
+                    "NDEATH" if state.quality_reason == "NDEATH+DDEATH" else "DBIRTH_PENDING_DATA"
+                )
                 self._current_state[metric_id] = state.model_copy(
-                    update={"quality_reason": "DBIRTH_PENDING_DATA"}
+                    update={"quality_reason": next_reason}
                 )
                 updated += 1
         return updated
@@ -335,12 +354,12 @@ class InMemoryHistorianSink:
         for state in self._current_state.values():
             if state.quality != Quality.STALE:
                 continue
-            if state.quality_reason == "NDEATH":
+            if state.quality_reason in ("NDEATH", "NDEATH+DDEATH"):
                 device_owners[(state.source_group_id, state.source_device_id)] = (
                     state.source_node_id
                 )
                 dead_nodes.add((state.source_group_id, state.source_node_id))
-            elif state.quality_reason == "DDEATH":
+            if state.quality_reason in ("DDEATH", "NDEATH+DDEATH"):
                 device_owners[(state.source_group_id, state.source_device_id)] = (
                     state.source_node_id
                 )
@@ -491,10 +510,14 @@ class TimescaleDbHistorianSink:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE ts_historian.current_state "
-                "SET quality = 'Stale', quality_reason = %s, "
+                "SET quality = 'Stale', "
+                "quality_reason = CASE "
+                "WHEN %s = 'NDEATH' AND quality = 'Stale' "
+                "AND quality_reason IN ('DDEATH', 'NDEATH+DDEATH') "
+                "THEN 'NDEATH+DDEATH' ELSE %s END, "
                 "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
                 "WHERE source_group_id = %s AND source_node_id = %s",
-                (reason, ts_utc_ms, source_group_id, source_node_id),
+                (reason, reason, ts_utc_ms, source_group_id, source_node_id),
             )
             updated = max(0, int(cur.rowcount))
         self._conn.commit()
@@ -512,11 +535,14 @@ class TimescaleDbHistorianSink:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE ts_historian.current_state "
-                "SET quality = 'Stale', quality_reason = %s, "
+                "SET quality = 'Stale', "
+                "quality_reason = CASE "
+                "WHEN %s = 'DDEATH' AND quality = 'Stale' "
+                "AND quality_reason IN ('NDEATH', 'NDEATH+DDEATH') "
+                "THEN 'NDEATH+DDEATH' ELSE %s END, "
                 "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
-                "WHERE source_group_id = %s AND source_node_id = %s AND source_device_id = %s "
-                "AND (quality <> 'Stale' OR quality_reason IS DISTINCT FROM 'NDEATH')",
-                (reason, ts_utc_ms, source_group_id, source_node_id, source_device_id),
+                "WHERE source_group_id = %s AND source_node_id = %s AND source_device_id = %s",
+                (reason, reason, ts_utc_ms, source_group_id, source_node_id, source_device_id),
             )
             updated = max(0, int(cur.rowcount))
         self._conn.commit()
@@ -531,9 +557,11 @@ class TimescaleDbHistorianSink:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE ts_historian.current_state "
-                "SET quality_reason = 'NBIRTH_PENDING_DATA', updated_at = NOW() "
+                "SET quality_reason = CASE "
+                "WHEN quality_reason = 'NDEATH+DDEATH' THEN 'DDEATH' "
+                "ELSE 'NBIRTH_PENDING_DATA' END, updated_at = NOW() "
                 "WHERE source_group_id = %s AND source_node_id = %s "
-                "AND quality = 'Stale' AND quality_reason = 'NDEATH'",
+                "AND quality = 'Stale' AND quality_reason IN ('NDEATH', 'NDEATH+DDEATH')",
                 (source_group_id, source_node_id),
             )
             updated = max(0, int(cur.rowcount))
@@ -550,10 +578,12 @@ class TimescaleDbHistorianSink:
         with self._conn.cursor() as cur:
             cur.execute(
                 "UPDATE ts_historian.current_state "
-                "SET quality_reason = 'DBIRTH_PENDING_DATA', updated_at = NOW() "
+                "SET quality_reason = CASE "
+                "WHEN quality_reason = 'NDEATH+DDEATH' THEN 'NDEATH' "
+                "ELSE 'DBIRTH_PENDING_DATA' END, updated_at = NOW() "
                 "WHERE source_group_id = %s AND source_node_id = %s "
                 "AND source_device_id = %s "
-                "AND quality = 'Stale' AND quality_reason = 'DDEATH'",
+                "AND quality = 'Stale' AND quality_reason IN ('DDEATH', 'NDEATH+DDEATH')",
                 (source_group_id, source_node_id, source_device_id),
             )
             updated = max(0, int(cur.rowcount))
@@ -587,7 +617,8 @@ class TimescaleDbHistorianSink:
             cur.execute(
                 "SELECT DISTINCT source_group_id, source_node_id, source_device_id, quality_reason "
                 "FROM ts_historian.current_state "
-                "WHERE quality = 'Stale' AND quality_reason IN ('NDEATH', 'DDEATH')"
+                "WHERE quality = 'Stale' "
+                "AND quality_reason IN ('NDEATH', 'DDEATH', 'NDEATH+DDEATH')"
             )
             rows = cur.fetchall()
         self._conn.commit()
@@ -598,10 +629,10 @@ class TimescaleDbHistorianSink:
                 str(row[2]),
                 None if row[3] is None else str(row[3]),
             )
-            if reason == "NDEATH":
+            if reason in ("NDEATH", "NDEATH+DDEATH"):
                 device_owners[(group_id, device_id)] = node_id
                 dead_nodes.add((group_id, node_id))
-            elif reason == "DDEATH":
+            if reason in ("DDEATH", "NDEATH+DDEATH"):
                 device_owners[(group_id, device_id)] = node_id
                 dead_devices.add((group_id, node_id, device_id))
         return StaleSources(
@@ -924,10 +955,15 @@ class SparkplugHistorianConsumer:
         # Charter §14 N10: while an edge node or device is latched dead (after NDEATH/DDEATH
         # and before a new NBIRTH/DBIRTH), live UNS frames stay Stale and out of the Good path.
         if not is_hist:
-            if (group_id, edge_node_id) in self._dead_nodes:
+            node_dead = (group_id, edge_node_id) in self._dead_nodes
+            dev_dead = (group_id, edge_node_id, uns.equipment_id) in self._dead_devices
+            if node_dead and dev_dead:
+                quality = Quality.STALE
+                quality_reason = "NDEATH+DDEATH"
+            elif node_dead:
                 quality = Quality.STALE
                 quality_reason = "NDEATH"
-            elif (group_id, edge_node_id, uns.equipment_id) in self._dead_devices:
+            elif dev_dead:
                 quality = Quality.STALE
                 quality_reason = "DDEATH"
         rec = HistorianRecord(

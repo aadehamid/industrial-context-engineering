@@ -609,7 +609,7 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
         )
         == 2
     )
-    assert any("quality_reason IS DISTINCT FROM 'NDEATH'" in q for q, _ in conn.log)
+    assert any("NDEATH+DDEATH" in q for q, _ in conn.log)
 
     # Consumer N9 guard: duplicate (ts, metric) and is_historical=True replays never fire alarms.
     mem = InMemoryHistorianSink()
@@ -1355,7 +1355,7 @@ def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
         .model_dump_json()
         .encode("utf-8"),
     )
-    assert nd_dd_sink.current_state[m_dev1].quality_reason == "NDEATH"
+    assert nd_dd_sink.current_state[m_dev1].quality_reason == "NDEATH+DDEATH"
     nd_dd_c2 = SparkplugHistorianConsumer(sink=nd_dd_sink)
     nd_dd_c2.process_mqtt_frame(
         m_dev2,
@@ -1372,6 +1372,114 @@ def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
     )
     assert nd_dd_sink.current_state[m_dev2].quality == Quality.STALE
     assert nd_dd_sink.current_state[m_dev2].quality_reason == "NDEATH"
+    # NBIRTH on edge-04 clears the node latch (m_dev2 -> NBIRTH_PENDING_DATA) while preserving
+    # R-101's active DDEATH latch across a subsequent restart before DBIRTH.
+    edge04_nbirth = SparkplugEdgeSessionContract(
+        group_id="enterprise:site_a",
+        edge_node_id="edge-04",
+        msg_type=SparkplugMessageType.NBIRTH,
+        bd_seq=1,
+        seq=0,
+        metrics=[SparkplugControlMetricContract(kind="control", timestamp_utc_ms=25_000)],
+    )
+    nd_dd_c2.process_mqtt_frame(
+        edge04_nbirth.topic, edge04_nbirth.model_dump_json().encode("utf-8")
+    )
+    assert nd_dd_sink.current_state[m_dev1].quality_reason == "DDEATH"
+    assert nd_dd_sink.current_state[m_dev2].quality_reason == "NBIRTH_PENDING_DATA"
+    nd_dd_c3 = SparkplugHistorianConsumer(sink=nd_dd_sink)
+    # After restart, zombie Good UNS on R-101 stays Stale (DDEATH), while R-102 recovers to Good.
+    nd_dd_c3.process_mqtt_frame(
+        m_dev1,
+        json.dumps(
+            {
+                "value": 99.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 30_000,
+                "is_historical": False,
+                "edge_node_id": "edge-04",
+            }
+        ).encode("utf-8"),
+    )
+    nd_dd_c3.process_mqtt_frame(
+        m_dev2,
+        json.dumps(
+            {
+                "value": 81.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 30_000,
+                "is_historical": False,
+                "edge_node_id": "edge-04",
+            }
+        ).encode("utf-8"),
+    )
+    assert nd_dd_sink.current_state[m_dev1].quality == Quality.STALE
+    assert nd_dd_sink.current_state[m_dev1].quality_reason == "DDEATH"
+    assert nd_dd_sink.current_state[m_dev2].quality == Quality.GOOD
+
+    # 7. Regression: DDEATH -> NDEATH -> NBIRTH -> restart keeps device DDEATH latch intact.
+    dd_nd_sink = InMemoryHistorianSink()
+    dd_nd_c1 = SparkplugHistorianConsumer(sink=dd_nd_sink)
+    dd_nd_c1.process_mqtt_frame(
+        m_dev1,
+        json.dumps(
+            {
+                "value": 70.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 10_000,
+                "is_historical": False,
+                "edge_node_id": "edge-05",
+            }
+        ).encode("utf-8"),
+    )
+    for ev in (
+        SparkplugEdgeSessionContract(
+            group_id="enterprise:site_a",
+            edge_node_id="edge-05",
+            device_id="R-101",
+            msg_type=SparkplugMessageType.DDEATH,
+            bd_seq=0,
+            seq=1,
+            metrics=[],
+        ),
+        SparkplugEdgeSessionContract(
+            group_id="enterprise:site_a",
+            edge_node_id="edge-05",
+            msg_type=SparkplugMessageType.NDEATH,
+            bd_seq=0,
+            seq=None,
+            metrics=[],
+        ),
+        SparkplugEdgeSessionContract(
+            group_id="enterprise:site_a",
+            edge_node_id="edge-05",
+            msg_type=SparkplugMessageType.NBIRTH,
+            bd_seq=1,
+            seq=0,
+            metrics=[SparkplugControlMetricContract(kind="control", timestamp_utc_ms=20_000)],
+        ),
+    ):
+        dd_nd_c1.process_mqtt_frame(ev.topic, ev.model_dump_json().encode("utf-8"))
+    assert dd_nd_sink.current_state[m_dev1].quality_reason == "DDEATH"
+    dd_nd_c2 = SparkplugHistorianConsumer(sink=dd_nd_sink)
+    dd_nd_c2.process_mqtt_frame(
+        m_dev1,
+        json.dumps(
+            {
+                "value": 72.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 30_000,
+                "is_historical": False,
+                "edge_node_id": "edge-05",
+            }
+        ).encode("utf-8"),
+    )
+    assert dd_nd_sink.current_state[m_dev1].quality == Quality.STALE
+    assert dd_nd_sink.current_state[m_dev1].quality_reason == "DDEATH"
 
 
 def test_live_mosquitto_deny_wins_regardless_of_rule_order(tmp_path: Path) -> None:
