@@ -252,6 +252,7 @@ class InMemoryHistorianSink:
                 state.source_group_id == source_group_id
                 and state.source_node_id == source_node_id
                 and state.source_device_id == source_device_id
+                and not (state.quality == Quality.STALE and state.quality_reason == "NDEATH")
             ):
                 new_ts = max(state.ts_utc_ms, ts_utc_ms)
                 self._current_state[metric_id] = state.model_copy(
@@ -275,10 +276,15 @@ class InMemoryHistorianSink:
         for state in self._current_state.values():
             if state.quality != Quality.STALE:
                 continue
-            device_owners[(state.source_group_id, state.source_device_id)] = state.source_node_id
             if state.quality_reason == "NDEATH":
+                device_owners[(state.source_group_id, state.source_device_id)] = (
+                    state.source_node_id
+                )
                 dead_nodes.add((state.source_group_id, state.source_node_id))
-            else:
+            elif state.quality_reason == "DDEATH":
+                device_owners[(state.source_group_id, state.source_device_id)] = (
+                    state.source_node_id
+                )
                 dead_devices.add(
                     (state.source_group_id, state.source_node_id, state.source_device_id)
                 )
@@ -449,7 +455,8 @@ class TimescaleDbHistorianSink:
                 "UPDATE ts_historian.current_state "
                 "SET quality = 'Stale', quality_reason = %s, "
                 "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
-                "WHERE source_group_id = %s AND source_node_id = %s AND source_device_id = %s",
+                "WHERE source_group_id = %s AND source_node_id = %s AND source_device_id = %s "
+                "AND NOT (quality = 'Stale' AND quality_reason = 'NDEATH')",
                 (reason, ts_utc_ms, source_group_id, source_node_id, source_device_id),
             )
             updated = max(0, int(cur.rowcount))
@@ -483,7 +490,7 @@ class TimescaleDbHistorianSink:
             cur.execute(
                 "SELECT DISTINCT source_group_id, source_node_id, source_device_id, quality_reason "
                 "FROM ts_historian.current_state "
-                "WHERE quality = 'Stale'"
+                "WHERE quality = 'Stale' AND quality_reason IN ('NDEATH', 'DDEATH')"
             )
             rows = cur.fetchall()
         for row in rows:
@@ -493,10 +500,11 @@ class TimescaleDbHistorianSink:
                 str(row[2]),
                 None if row[3] is None else str(row[3]),
             )
-            device_owners[(group_id, device_id)] = node_id
             if reason == "NDEATH":
+                device_owners[(group_id, device_id)] = node_id
                 dead_nodes.add((group_id, node_id))
-            else:
+            elif reason == "DDEATH":
+                device_owners[(group_id, device_id)] = node_id
                 dead_devices.add((group_id, node_id, device_id))
         return StaleSources(
             dead_nodes=frozenset(dead_nodes),

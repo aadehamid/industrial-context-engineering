@@ -1252,6 +1252,117 @@ def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
     assert insert_params[0][4] == "Stale"
     assert insert_params[0][5] == "NDEATH"
 
+    # 5. Regression: non-death Stale (sensor timeout) must NOT create a DDEATH latch on restart.
+    timeout_sink = InMemoryHistorianSink()
+    timeout_c1 = SparkplugHistorianConsumer(sink=timeout_sink)
+    timeout_m = "enterprise/site_a/area-1/unit-1/sensor/T-301/temp"
+    timeout_frame = json.dumps(
+        {
+            "value": 45.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Stale",
+            "quality_reason": "sensor timeout",
+            "timestamp_utc_ms": 10_000,
+            "is_historical": False,
+            "edge_node_id": "edge-03",
+        }
+    ).encode("utf-8")
+    assert timeout_c1.process_mqtt_frame(timeout_m, timeout_frame) == 1
+    assert timeout_sink.current_state[timeout_m].quality == Quality.STALE
+    timeout_c2 = SparkplugHistorianConsumer(sink=timeout_sink)
+    good_after_timeout = json.dumps(
+        {
+            "value": 46.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 20_000,
+            "is_historical": False,
+            "edge_node_id": "edge-03",
+        }
+    ).encode("utf-8")
+    assert timeout_c2.process_mqtt_frame(timeout_m, good_after_timeout) == 1
+    assert timeout_sink.current_state[timeout_m].quality == Quality.GOOD
+    assert timeout_sink.current_state[timeout_m].value == pytest.approx(46.0)
+
+    # 6. Regression: NDEATH followed by DDEATH on a node's only device must keep NDEATH persisted,
+    #    so after restart another device on that dead node still stays Stale (NDEATH).
+    nd_dd_sink = InMemoryHistorianSink()
+    nd_dd_c1 = SparkplugHistorianConsumer(sink=nd_dd_sink)
+    m_dev1 = "enterprise/site_a/area-1/unit-1/reactor/R-101/pressure"
+    m_dev2 = "enterprise/site_a/area-1/unit-1/reactor/R-102/pressure"
+    nd_dd_c1.process_mqtt_frame(
+        m_dev1,
+        json.dumps(
+            {
+                "value": 75.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 10_000,
+                "is_historical": False,
+                "edge_node_id": "edge-04",
+            }
+        ).encode("utf-8"),
+    )
+    nd_dd_c1.process_mqtt_frame(
+        SparkplugEdgeSessionContract(
+            group_id="enterprise:site_a",
+            edge_node_id="edge-04",
+            msg_type=SparkplugMessageType.NDEATH,
+            bd_seq=0,
+            seq=None,
+            metrics=[],
+        ).topic,
+        SparkplugEdgeSessionContract(
+            group_id="enterprise:site_a",
+            edge_node_id="edge-04",
+            msg_type=SparkplugMessageType.NDEATH,
+            bd_seq=0,
+            seq=None,
+            metrics=[],
+        )
+        .model_dump_json()
+        .encode("utf-8"),
+    )
+    nd_dd_c1.process_mqtt_frame(
+        SparkplugEdgeSessionContract(
+            group_id="enterprise:site_a",
+            edge_node_id="edge-04",
+            device_id="R-101",
+            msg_type=SparkplugMessageType.DDEATH,
+            bd_seq=0,
+            seq=1,
+            metrics=[],
+        ).topic,
+        SparkplugEdgeSessionContract(
+            group_id="enterprise:site_a",
+            edge_node_id="edge-04",
+            device_id="R-101",
+            msg_type=SparkplugMessageType.DDEATH,
+            bd_seq=0,
+            seq=1,
+            metrics=[],
+        )
+        .model_dump_json()
+        .encode("utf-8"),
+    )
+    assert nd_dd_sink.current_state[m_dev1].quality_reason == "NDEATH"
+    nd_dd_c2 = SparkplugHistorianConsumer(sink=nd_dd_sink)
+    nd_dd_c2.process_mqtt_frame(
+        m_dev2,
+        json.dumps(
+            {
+                "value": 80.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 20_000,
+                "is_historical": False,
+                "edge_node_id": "edge-04",
+            }
+        ).encode("utf-8"),
+    )
+    assert nd_dd_sink.current_state[m_dev2].quality == Quality.STALE
+    assert nd_dd_sink.current_state[m_dev2].quality_reason == "NDEATH"
+
 
 def test_live_mosquitto_deny_wins_regardless_of_rule_order(tmp_path: Path) -> None:
     """Live broker proof: Mosquitto `topic deny` overrides `topic write` in either rule order."""
@@ -1345,18 +1456,25 @@ def test_live_mosquitto_deny_wins_regardless_of_rule_order(tmp_path: Path) -> No
                 cl.connect("127.0.0.1", port, keepalive=30)
                 cl.loop_start()
                 cl.publish("enterprise/site_a/ok", user, qos=1).wait_for_publish(timeout=3.0)
-                cl.publish("enterprise/site_a/secret/blocked", user, qos=0)
-                time.sleep(0.15)
+                cl.publish("enterprise/site_a/secret/blocked", user, qos=0).wait_for_publish(
+                    timeout=3.0
+                )
+                # Publish a second QoS 1 sentinel on the same TCP connection so delivery proves
+                # Mosquitto processed and dropped the preceding forbidden publish.
+                cl.publish("enterprise/site_a/after_secret", user, qos=1).wait_for_publish(
+                    timeout=3.0
+                )
                 cl.disconnect()
                 cl.loop_stop()
 
             t_wait = time.monotonic() + 3.0
-            while time.monotonic() < t_wait and len(seen) < 2:
+            while time.monotonic() < t_wait and len(seen) < 4:
                 time.sleep(0.05)
-            time.sleep(0.15)
             assert ("enterprise/site_a/ok", "deny_first") in seen
+            assert ("enterprise/site_a/after_secret", "deny_first") in seen
             assert ("enterprise/site_a/ok", "write_first") in seen
-            assert not any("secret" in topic for topic, _ in seen)
+            assert ("enterprise/site_a/after_secret", "write_first") in seen
+            assert not any("secret/blocked" in topic for topic, _ in seen)
         finally:
             obs.disconnect()
             obs.loop_stop()
