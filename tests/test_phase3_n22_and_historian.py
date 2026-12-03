@@ -33,9 +33,11 @@ from scada_harmonizer.datagen.plc_mapping.models import (
 from scada_harmonizer.datagen.records import Quality
 from scada_harmonizer.datagen.sparkplug.contracts import (
     SparkplugControlMetricContract,
+    SparkplugDataType,
     SparkplugEdgeSessionContract,
     SparkplugHostStateContract,
     SparkplugMessageType,
+    SparkplugMetricContract,
 )
 from scada_harmonizer.runtime import (
     AlarmRule,
@@ -524,10 +526,14 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
 
     class _FakeCursor:
         def __init__(
-            self, log: list[tuple[str, tuple[Any, ...]]], next_row: tuple[Any, ...] | None
+            self,
+            log: list[tuple[str, tuple[Any, ...]]],
+            next_row: tuple[Any, ...] | None,
+            rows: list[tuple[Any, ...]],
         ) -> None:
             self._log = log
             self._next_row = next_row
+            self._rows = rows
             self.rowcount = 2
 
         def execute(self, query: str, params: tuple[Any, ...] = ()) -> None:
@@ -535,6 +541,9 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
 
         def fetchone(self) -> tuple[Any, ...] | None:
             return self._next_row
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
 
         def __enter__(self) -> _FakeCursor:
             return self
@@ -547,9 +556,10 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
             self.log: list[tuple[str, tuple[Any, ...]]] = []
             self.commits = 0
             self.next_row: tuple[Any, ...] | None = (1,)
+            self.stale_rows: list[tuple[Any, ...]] = []
 
         def cursor(self) -> _FakeCursor:
-            return _FakeCursor(self.log, self.next_row)
+            return _FakeCursor(self.log, self.next_row, self.stale_rows)
 
         def commit(self) -> None:
             self.commits += 1
@@ -1053,6 +1063,303 @@ def test_live_mosquitto_n22_auth_acl_enforcement_and_historian_consumer(tmp_path
         finally:
             obs_client.disconnect()
             obs_client.loop_stop()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5.0)
+
+
+def test_n10_dead_latch_hydrates_from_sink_across_consumer_restart() -> None:
+    """N10 restart proof: pre-restart NDEATH/DDEATH latches survive into a fresh consumer."""
+    m_node = "enterprise/site_a/area-1/unit-1/reactor/R-101/pressure"
+    m_dev = "enterprise/site_a/area-1/unit-1/pump/P-202/flow"
+
+    # 1. Consumer 1 ingests Good telemetry, then receives NDEATH on edge-01 and DDEATH on P-202.
+    shared_sink = InMemoryHistorianSink()
+    c1 = SparkplugHistorianConsumer(sink=shared_sink)
+    for topic, node_id in ((m_node, "edge-01"), (m_dev, "edge-02")):
+        frame = json.dumps(
+            {
+                "value": 80.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 10_000,
+                "is_historical": False,
+                "edge_node_id": node_id,
+            }
+        ).encode("utf-8")
+        assert c1.process_mqtt_frame(topic, frame) == 1
+
+    ndeath = SparkplugEdgeSessionContract(
+        group_id="enterprise:site_a",
+        edge_node_id="edge-01",
+        msg_type=SparkplugMessageType.NDEATH,
+        bd_seq=0,
+        seq=None,
+        metrics=[],
+    )
+    ddeath = SparkplugEdgeSessionContract(
+        group_id="enterprise:site_a",
+        edge_node_id="edge-02",
+        device_id="P-202",
+        msg_type=SparkplugMessageType.DDEATH,
+        bd_seq=0,
+        seq=1,
+        metrics=[],
+    )
+    c1.process_mqtt_frame(ndeath.topic, ndeath.model_dump_json().encode("utf-8"))
+    c1.process_mqtt_frame(ddeath.topic, ddeath.model_dump_json().encode("utf-8"))
+    assert shared_sink.current_state[m_node].quality == Quality.STALE
+    assert shared_sink.current_state[m_dev].quality == Quality.STALE
+
+    # 2. Consumer 2 starts fresh against the same sink with ZERO new NDEATH/DDEATH frames.
+    #    Startup hydration restores latches and ownership even when UNS omits edge_node_id.
+    c2_alarms = Isa182AlarmEngine(
+        [
+            AlarmRule(rule_id="R-NODE", metric_id=m_node, high_limit=100.0),
+            AlarmRule(rule_id="R-DEV", metric_id=m_dev, high_limit=100.0),
+        ]
+    )
+    c2 = SparkplugHistorianConsumer(sink=shared_sink, alarm_engine=c2_alarms)
+
+    zombie_node_uns = json.dumps(
+        {
+            "value": 250.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 20_000,
+            "is_historical": False,
+        }
+    ).encode("utf-8")
+    zombie_dev_uns = json.dumps(
+        {
+            "value": 250.0,
+            "unit": UneceUnitCode.KPA.value,
+            "quality": "Good",
+            "timestamp_utc_ms": 20_000,
+            "is_historical": False,
+            "edge_node_id": "edge-02",
+        }
+    ).encode("utf-8")
+    assert c2.process_mqtt_frame(m_node, zombie_node_uns) == 1
+    assert c2.process_mqtt_frame(m_dev, zombie_dev_uns) == 1
+    assert shared_sink.current_state[m_node].quality == Quality.STALE
+    assert shared_sink.current_state[m_node].quality_reason == "NDEATH"
+    assert shared_sink.current_state[m_dev].quality == Quality.STALE
+    assert shared_sink.current_state[m_dev].quality_reason == "DDEATH"
+    assert shared_sink.events == []
+
+    # 3. Fresh NBIRTH / DBIRTH clears the hydrated latches so live Good frames recover.
+    nbirth = SparkplugEdgeSessionContract(
+        group_id="enterprise:site_a",
+        edge_node_id="edge-01",
+        msg_type=SparkplugMessageType.NBIRTH,
+        bd_seq=1,
+        seq=0,
+        metrics=[SparkplugControlMetricContract(kind="control", timestamp_utc_ms=25_000)],
+    )
+    dbirth = SparkplugEdgeSessionContract(
+        group_id="enterprise:site_a",
+        edge_node_id="edge-02",
+        device_id="P-202",
+        msg_type=SparkplugMessageType.DBIRTH,
+        bd_seq=1,
+        seq=1,
+        metrics=[
+            SparkplugMetricContract(
+                kind="process",
+                name="flow",
+                alias=1,
+                datatype=SparkplugDataType.DOUBLE,
+                unit=UneceUnitCode.KPA,
+                quality=Quality.GOOD,
+                timestamp_utc_ms=25_000,
+                is_historical=False,
+            )
+        ],
+    )
+    c2.process_mqtt_frame(nbirth.topic, nbirth.model_dump_json().encode("utf-8"))
+    c2.process_mqtt_frame(dbirth.topic, dbirth.model_dump_json().encode("utf-8"))
+    for topic, node_id in ((m_node, "edge-01"), (m_dev, "edge-02")):
+        ok_uns = json.dumps(
+            {
+                "value": 90.0,
+                "unit": UneceUnitCode.KPA.value,
+                "quality": "Good",
+                "timestamp_utc_ms": 30_000,
+                "is_historical": False,
+                "edge_node_id": node_id,
+            }
+        ).encode("utf-8")
+        assert c2.process_mqtt_frame(topic, ok_uns) == 1
+    assert shared_sink.current_state[m_node].quality == Quality.GOOD
+    assert shared_sink.current_state[m_dev].quality == Quality.GOOD
+
+    # 4. TimescaleDbHistorianSink startup hydration queries current_state WHERE quality = 'Stale'.
+    class _HydrateCursor:
+        def __init__(
+            self, log: list[tuple[str, tuple[Any, ...]]], rows: list[tuple[Any, ...]]
+        ) -> None:
+            self._log = log
+            self._rows = rows
+            self.rowcount = 1
+
+        def execute(self, query: str, params: tuple[Any, ...] = ()) -> None:
+            self._log.append((query, params))
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return (1,)
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+        def __enter__(self) -> _HydrateCursor:
+            return self
+
+        def __exit__(self, _exc_type: Any, _exc: Any, _tb: Any) -> None:
+            return None
+
+    class _HydrateConn:
+        def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+            self.log: list[tuple[str, tuple[Any, ...]]] = []
+            self._rows = rows
+
+        def cursor(self) -> _HydrateCursor:
+            return _HydrateCursor(self.log, self._rows)
+
+        def commit(self) -> None:
+            return None
+
+    db_conn = _HydrateConn(
+        [
+            ("enterprise:site_a", "edge-01", "R-101", "NDEATH"),
+            ("enterprise:site_a", "edge-02", "P-202", "DDEATH"),
+        ]
+    )
+    ts_sink = TimescaleDbHistorianSink(db_conn)
+    c_db = SparkplugHistorianConsumer(sink=ts_sink)
+    assert any(
+        "FROM ts_historian.current_state" in q and "quality = 'Stale'" in q for q, _ in db_conn.log
+    )
+    db_conn.log.clear()
+    c_db.process_mqtt_frame(m_node, zombie_node_uns)
+    # Parameterized INSERT into telemetry must record quality='Stale', quality_reason='NDEATH'.
+    insert_params = [p for q, p in db_conn.log if "INSERT INTO ts_historian.telemetry" in q]
+    assert len(insert_params) == 1
+    assert insert_params[0][4] == "Stale"
+    assert insert_params[0][5] == "NDEATH"
+
+
+def test_live_mosquitto_deny_wins_regardless_of_rule_order(tmp_path: Path) -> None:
+    """Live broker proof: Mosquitto `topic deny` overrides `topic write` in either rule order."""
+    mosquitto_bin = shutil.which("mosquitto")
+    for candidate in ("/usr/sbin/mosquitto", "/opt/homebrew/sbin/mosquitto"):
+        if mosquitto_bin is None and Path(candidate).is_file():
+            mosquitto_bin = candidate
+    assert mosquitto_bin is not None
+
+    passwd_bin = shutil.which("mosquitto_passwd")
+    for candidate in (
+        "/usr/bin/mosquitto_passwd",
+        "/usr/sbin/mosquitto_passwd",
+        "/opt/homebrew/sbin/mosquitto_passwd",
+        "/opt/homebrew/bin/mosquitto_passwd",
+    ):
+        if passwd_bin is None and Path(candidate).is_file():
+            passwd_bin = candidate
+    assert passwd_bin is not None
+
+    pw_file = tmp_path / "pw"
+    pw_file.write_text("", encoding="utf-8")
+    for user, pw in (("obs", "obs-pw"), ("deny_first", "w1-pw"), ("write_first", "w2-pw")):
+        subprocess.run([passwd_bin, "-b", str(pw_file), user, pw], check=True)
+
+    acl_file = tmp_path / "acl.conf"
+    acl_file.write_text(
+        "user obs\n"
+        "topic read #\n\n"
+        "user deny_first\n"
+        "topic deny enterprise/site_a/secret/#\n"
+        "topic write enterprise/site_a/#\n\n"
+        "user write_first\n"
+        "topic write enterprise/site_a/#\n"
+        "topic deny enterprise/site_a/secret/#\n",
+        encoding="utf-8",
+    )
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+
+    user_line = "user root\n" if hasattr(os, "geteuid") and os.geteuid() == 0 else ""
+    conf = tmp_path / "mosquitto.conf"
+    conf.write_text(
+        f"{user_line}"
+        f"listener {port} 127.0.0.1\n"
+        "allow_anonymous false\n"
+        f"password_file {pw_file}\n"
+        f"acl_file {acl_file}\n",
+        encoding="utf-8",
+    )
+
+    proc = subprocess.Popen(
+        [mosquitto_bin, "-c", str(conf)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.05)
+
+        seen: list[tuple[str, str]] = []
+        subbed = threading.Event()
+        obs = mqtt.Client(
+            callback_api_version=CallbackAPIVersion.VERSION2,
+            client_id="deny-order-obs",
+            protocol=mqtt.MQTTv311,
+        )
+        obs.username_pw_set("obs", "obs-pw")
+        obs.on_connect = lambda c, *_a: c.subscribe("#", qos=1)
+        obs.on_subscribe = lambda *_a: subbed.set()
+        obs.on_message = lambda _c, _u, msg: seen.append((msg.topic, msg.payload.decode("utf-8")))
+        obs.connect("127.0.0.1", port, keepalive=30)
+        obs.loop_start()
+        assert subbed.wait(timeout=5.0)
+        try:
+            for user, pw in (("deny_first", "w1-pw"), ("write_first", "w2-pw")):
+                cl = mqtt.Client(
+                    callback_api_version=CallbackAPIVersion.VERSION2,
+                    client_id=f"client-{user}",
+                    protocol=mqtt.MQTTv311,
+                )
+                cl.username_pw_set(user, pw)
+                cl.connect("127.0.0.1", port, keepalive=30)
+                cl.loop_start()
+                cl.publish("enterprise/site_a/ok", user, qos=1).wait_for_publish(timeout=3.0)
+                cl.publish("enterprise/site_a/secret/blocked", user, qos=0)
+                time.sleep(0.15)
+                cl.disconnect()
+                cl.loop_stop()
+
+            t_wait = time.monotonic() + 3.0
+            while time.monotonic() < t_wait and len(seen) < 2:
+                time.sleep(0.05)
+            time.sleep(0.15)
+            assert ("enterprise/site_a/ok", "deny_first") in seen
+            assert ("enterprise/site_a/ok", "write_first") in seen
+            assert not any("secret" in topic for topic, _ in seen)
+        finally:
+            obs.disconnect()
+            obs.loop_stop()
     finally:
         proc.terminate()
         try:

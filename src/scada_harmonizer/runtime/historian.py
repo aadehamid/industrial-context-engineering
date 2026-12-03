@@ -118,6 +118,15 @@ class GapFillPoint:
     interpolation_type: InterpolationType
 
 
+@dataclass(frozen=True)
+class StaleSources:
+    """Persisted N10 dead-node/dead-device latches and device ownership from `current_state`."""
+
+    dead_nodes: frozenset[tuple[str, str]]
+    dead_devices: frozenset[tuple[str, str, str]]
+    device_owners: dict[tuple[str, str], str]
+
+
 class HistorianSink(Protocol):
     """Storage interface for `ts_historian` (in-memory deterministic sink or TimescaleDB SQL)."""
 
@@ -143,6 +152,8 @@ class HistorianSink(Protocol):
     ) -> int: ...
 
     def record_alarm_event(self, event: AlarmEvent) -> None: ...
+
+    def stale_sources(self) -> StaleSources: ...
 
 
 class InMemoryHistorianSink:
@@ -174,7 +185,7 @@ class InMemoryHistorianSink:
         return list(self._events)
 
     def insert_telemetry(self, record: HistorianRecord) -> bool:
-        """Insert idempotently (`UNIQUE (ts, metric_id) ON CONFLICT DO NOTHING`, N9).
+        """Insert idempotently (`PRIMARY KEY (ts, metric_id) ON CONFLICT DO NOTHING`, N9).
 
         Returns True if inserted as a new row, False if dropped as an idempotent duplicate.
         Live (`not is_historical`) samples monotonically update `current_state`.
@@ -256,6 +267,27 @@ class InMemoryHistorianSink:
     def record_alarm_event(self, event: AlarmEvent) -> None:
         self._events.append(event)
 
+    def stale_sources(self) -> StaleSources:
+        """Return latched dead nodes, dead devices, and device owners from `current_state`."""
+        dead_nodes: set[tuple[str, str]] = set()
+        dead_devices: set[tuple[str, str, str]] = set()
+        device_owners: dict[tuple[str, str], str] = {}
+        for state in self._current_state.values():
+            if state.quality != Quality.STALE:
+                continue
+            device_owners[(state.source_group_id, state.source_device_id)] = state.source_node_id
+            if state.quality_reason == "NDEATH":
+                dead_nodes.add((state.source_group_id, state.source_node_id))
+            else:
+                dead_devices.add(
+                    (state.source_group_id, state.source_node_id, state.source_device_id)
+                )
+        return StaleSources(
+            dead_nodes=frozenset(dead_nodes),
+            dead_devices=frozenset(dead_devices),
+            device_owners=device_owners,
+        )
+
     def gapfill_series(
         self,
         metric_id: str,
@@ -331,6 +363,7 @@ class InMemoryHistorianSink:
 class _DbCursorProtocol(Protocol):
     def execute(self, query: str, params: tuple[Any, ...] = ...) -> Any: ...
     def fetchone(self) -> tuple[Any, ...] | None: ...
+    def fetchall(self) -> list[tuple[Any, ...]]: ...
     @property
     def rowcount(self) -> int: ...
     def __enter__(self) -> _DbCursorProtocol: ...
@@ -440,6 +473,36 @@ class TimescaleDbHistorianSink:
                 ),
             )
         self._conn.commit()
+
+    def stale_sources(self) -> StaleSources:
+        """Reconstruct dead nodes, dead devices, and owners from `ts_historian.current_state`."""
+        dead_nodes: set[tuple[str, str]] = set()
+        dead_devices: set[tuple[str, str, str]] = set()
+        device_owners: dict[tuple[str, str], str] = {}
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "SELECT DISTINCT source_group_id, source_node_id, source_device_id, quality_reason "
+                "FROM ts_historian.current_state "
+                "WHERE quality = 'Stale'"
+            )
+            rows = cur.fetchall()
+        for row in rows:
+            group_id, node_id, device_id, reason = (
+                str(row[0]),
+                str(row[1]),
+                str(row[2]),
+                None if row[3] is None else str(row[3]),
+            )
+            device_owners[(group_id, device_id)] = node_id
+            if reason == "NDEATH":
+                dead_nodes.add((group_id, node_id))
+            else:
+                dead_devices.add((group_id, node_id, device_id))
+        return StaleSources(
+            dead_nodes=frozenset(dead_nodes),
+            dead_devices=frozenset(dead_devices),
+            device_owners=device_owners,
+        )
 
 
 @dataclass
@@ -639,6 +702,15 @@ class SparkplugHistorianConsumer:
         self._aliases: dict[tuple[str, str, str], dict[int, str]] = {}
         # Track historical flags announced on Sparkplug DBIRTH/DDATA frames per (group, device, ts).
         self._historical_markers: set[tuple[str, str, int]] = set()
+        # Reconstruct pre-restart N10 dead-node/device latches from persisted current_state.
+        self.hydrate_dead_state_from_sink()
+
+    def hydrate_dead_state_from_sink(self) -> None:
+        """Populate dead-node/device latches and device owners from persisted `Stale` rows."""
+        stale = self._sink.stale_sources()
+        self._dead_nodes.update(stale.dead_nodes)
+        self._dead_devices.update(stale.dead_devices)
+        self._device_owner.update(stale.device_owners)
 
     def process_mqtt_frame(self, topic: str, payload: bytes) -> int:
         """Decode one Sparkplug B 3.0 or 7-level ISA-95 UNS frame; return telemetry write count."""
