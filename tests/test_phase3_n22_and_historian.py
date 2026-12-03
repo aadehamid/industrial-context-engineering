@@ -609,6 +609,7 @@ def test_timescaledb_sink_sql_historical_replay_boundary_gapfill_and_alarm_shelv
         )
         == 2
     )
+    assert any("quality_reason IS DISTINCT FROM 'NDEATH'" in q for q, _ in conn.log)
 
     # Consumer N9 guard: duplicate (ts, metric) and is_historical=True replays never fire alarms.
     mem = InMemoryHistorianSink()

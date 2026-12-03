@@ -456,7 +456,7 @@ class TimescaleDbHistorianSink:
                 "SET quality = 'Stale', quality_reason = %s, "
                 "ts = GREATEST(ts, to_timestamp(%s / 1000.0)), updated_at = NOW() "
                 "WHERE source_group_id = %s AND source_node_id = %s AND source_device_id = %s "
-                "AND NOT (quality = 'Stale' AND quality_reason = 'NDEATH')",
+                "AND (quality <> 'Stale' OR quality_reason IS DISTINCT FROM 'NDEATH')",
                 (reason, ts_utc_ms, source_group_id, source_node_id, source_device_id),
             )
             updated = max(0, int(cur.rowcount))
