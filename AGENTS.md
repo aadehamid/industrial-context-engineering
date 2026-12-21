@@ -28,6 +28,14 @@ Figures and searches come from `scripts/facts.py`. Extend that shared tool when
 needed rather than writing a separate counting script. Current figures belong
 in the handoff and the owning records, rather than this instruction file.
 
+Where a bug is costly and ordinary tests rarely reach the failing case, use
+`pstack`'s optional formal-verification workflow skills
+(`create-formal-verification-skill`, `maintain-formal-verification-skill`, and
+`statechart` when TLA+/TLC or Lean 4 is used) alongside this repository's
+existing verification stack. Follow `way-of-working` (`references/guardrails.md`,
+"Formal verification skills (pstack, optional)"). `pstack` is optional and
+workstation-installed; hosts without it keep running `scripts/check.sh`.
+
 Install the tracked hook once per clone:
 
 ```sh
