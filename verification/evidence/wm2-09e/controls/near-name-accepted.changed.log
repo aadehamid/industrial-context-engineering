@@ -6,7 +6,7 @@ F                                                                        [100%]
 =================================== FAILURES ===================================
 ____________ test_each_way_to_name_a_tag_gives_one_meaning_or_none _____________
 
-world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x108b45390>
+world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x1080d95a0>
 
     def test_each_way_to_name_a_tag_gives_one_meaning_or_none(world: OtWorld) -> None:
         found = {row["native_id"]: world.harmonize_name(row, 2.0) for row in world.worklist}
@@ -27,7 +27,7 @@ E         Differing items:
 E         {'PNT-7': ('RESOLVED', 2.0, 'ppmw')} != {'PNT-7': ('UNRESOLVED', None, None)}
 E         Use -v to get more diff
 
-tests/test_world_bundle.py:163: AssertionError
+tests/test_world_bundle.py:164: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_world_bundle.py::test_each_way_to_name_a_tag_gives_one_meaning_or_none
-1 failed in 0.10s
+1 failed in 0.11s

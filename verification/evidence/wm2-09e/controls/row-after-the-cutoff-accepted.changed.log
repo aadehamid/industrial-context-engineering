@@ -1,0 +1,35 @@
+control: row-after-the-cutoff-accepted
+stage: changed
+test: test_nothing_after_the_cutoff_of_the_bundle_is_shown
+exit: 1
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_nothing_after_the_cutoff_of_the_bundle_is_shown _____________
+
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1220/test_nothing_after_the_cutoff_0')
+world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x1085415a0>
+
+    def test_nothing_after_the_cutoff_of_the_bundle_is_shown(tmp_path: Path, world: OtWorld) -> None:
+        assert world.cutoff_utc == CUTOFF
+        with pytest.raises(ValueError, match="covers nothing after"):
+            world.visible_worklist("2026-06-01T06:02:00.000001Z")
+>       refuse(tmp_path, content(), "after the cutoff", observable_cutoff="2026-06-01T06:01:59.999999Z")
+
+tests/test_world_bundle.py:226: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1220/test_nothing_after_the_cutoff_0')
+files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
+words = 'after the cutoff'
+header = {'observable_cutoff': '2026-06-01T06:01:59.999999Z'}
+
+    def refuse(folder: Path, files: Content, words: str, **header: Any) -> None:
+        """A bundle with a correct digest is still refused for what it holds."""
+>       with pytest.raises(consumer.BundleRefused, match=words):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE BundleRefused
+
+tests/test_world_bundle.py:271: Failed
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_nothing_after_the_cutoff_of_the_bundle_is_shown
+1 failed in 0.05s

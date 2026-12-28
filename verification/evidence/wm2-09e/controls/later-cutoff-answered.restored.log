@@ -1,0 +1,6 @@
+control: later-cutoff-answered
+stage: restored
+test: test_nothing_after_the_cutoff_of_the_bundle_is_shown
+exit: 0
+.                                                                        [100%]
+1 passed in 0.04s

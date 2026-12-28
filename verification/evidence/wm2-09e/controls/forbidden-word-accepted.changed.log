@@ -6,7 +6,7 @@ F                                                                        [100%]
 =================================== FAILURES ===================================
 _______________________ test_a_forbidden_word_is_refused _______________________
 
-tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1123/test_a_forbidden_word_is_refus0')
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1216/test_a_forbidden_word_is_refus0')
 
     def test_a_forbidden_word_is_refused(tmp_path: Path) -> None:
         files = content()
@@ -14,10 +14,10 @@ tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1123/test_a_forbidden_word_i
         files["crosswalks/world_assertions.json"][0]["evidence_ref"] = f"see {word.upper()}"
 >       refuse(tmp_path, files, "holds")
 
-tests/test_world_bundle.py:261: 
+tests/test_world_bundle.py:292: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1123/test_a_forbidden_word_is_refus0')
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1216/test_a_forbidden_word_is_refus0')
 files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
 words = 'holds', header = {}
 
@@ -27,7 +27,7 @@ words = 'holds', header = {}
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 E       Failed: DID NOT RAISE BundleRefused
 
-tests/test_world_bundle.py:253: Failed
+tests/test_world_bundle.py:271: Failed
 =========================== short test summary info ============================
 FAILED tests/test_world_bundle.py::test_a_forbidden_word_is_refused - Failed:...
-1 failed in 0.04s
+1 failed in 0.05s

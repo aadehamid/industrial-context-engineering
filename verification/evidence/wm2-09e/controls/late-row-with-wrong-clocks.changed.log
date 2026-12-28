@@ -2,53 +2,11 @@ control: late-row-with-wrong-clocks
 stage: changed
 test: test_a_row_that_cannot_be_used_is_refused
 exit: 1
-........FF                                                               [100%]
+.........F                                                               [100%]
 =================================== FAILURES ===================================
-_ test_a_row_that_cannot_be_used_is_refused[point_worklist-change8-clocks out of order] _
-
-tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1129/test_a_row_that_cannot_be_used8')
-table = 'point_worklist', change = {'ingested_at_utc': '2026-06-01'}
-words = 'clocks out of order'
-
-    @pytest.mark.parametrize(
-        ("table", "change", "words"),
-        [
-            ("unit_contracts", {"unit": None}, "lacks one of"),
-            ("unit_contracts", {"quantity_basis": " "}, "lacks one of"),
-            ("unit_conversions", {"declared_unit": 7}, "lacks one of"),
-            ("unit_conversions", {"scale_factor": 0}, "positive number"),
-            ("unit_conversions", {"scale_factor": -1.0}, "positive number"),
-            ("unit_conversions", {"scale_factor": True}, "positive number"),
-            ("point_worklist", {"scale_factor": "1"}, "positive number"),
-            ("point_worklist", {"point_name": None}, "lacks one of"),
-            ("point_worklist", {"ingested_at_utc": "2026-06-01"}, "clocks out of order"),
-            ("point_worklist", {"ingested_at_utc": START}, "clocks out of order"),
-        ],
-    )
-    def test_a_row_that_cannot_be_used_is_refused(
-        tmp_path: Path, table: str, change: dict[str, Any], words: str
-    ) -> None:
-        files = content()
-        files[f"projections/ice_ot_l0/{table}.json"][0].update(change)
->       refuse(tmp_path, files, words)
-
-tests/test_world_bundle.py:310: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
-
-folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1129/test_a_row_that_cannot_be_used8')
-files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
-words = 'clocks out of order', header = {}
-
-    def refuse(folder: Path, files: Content, words: str, **header: Any) -> None:
-        """A bundle with a correct digest is still refused for what it holds."""
->       with pytest.raises(consumer.BundleRefused, match=words):
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       Failed: DID NOT RAISE BundleRefused
-
-tests/test_world_bundle.py:253: Failed
 _ test_a_row_that_cannot_be_used_is_refused[point_worklist-change9-clocks out of order] _
 
-tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1129/test_a_row_that_cannot_be_used9')
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1226/test_a_row_that_cannot_be_used9')
 table = 'point_worklist'
 change = {'ingested_at_utc': '2026-01-01T06:00:00.000000Z'}
 words = 'clocks out of order'
@@ -75,10 +33,10 @@ words = 'clocks out of order'
         files[f"projections/ice_ot_l0/{table}.json"][0].update(change)
 >       refuse(tmp_path, files, words)
 
-tests/test_world_bundle.py:310: 
+tests/test_world_bundle.py:341: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1129/test_a_row_that_cannot_be_used9')
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1226/test_a_row_that_cannot_be_used9')
 files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
 words = 'clocks out of order', header = {}
 
@@ -88,8 +46,7 @@ words = 'clocks out of order', header = {}
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 E       Failed: DID NOT RAISE BundleRefused
 
-tests/test_world_bundle.py:253: Failed
+tests/test_world_bundle.py:271: Failed
 =========================== short test summary info ============================
-FAILED tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[point_worklist-change8-clocks out of order]
 FAILED tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[point_worklist-change9-clocks out of order]
-2 failed, 8 passed in 0.09s
+1 failed, 9 passed in 0.09s

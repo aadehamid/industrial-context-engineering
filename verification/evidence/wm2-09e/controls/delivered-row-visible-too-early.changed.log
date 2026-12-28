@@ -13,7 +13,7 @@ E
 E         Left contains 3 more items, first extra item: "VIS-03: 'VISIBLE', and 'DELIVERED_NOT_INGESTED' is expected"
 E         Use -v to get more diff
 
-tests/test_world_bundle.py:222: AssertionError
+tests/test_world_bundle.py:240: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_world_bundle.py::test_this_adapter_answers_every_shared_case
 1 failed in 0.04s

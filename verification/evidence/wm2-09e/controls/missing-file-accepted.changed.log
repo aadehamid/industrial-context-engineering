@@ -6,8 +6,8 @@ F                                                                        [100%]
 =================================== FAILURES ===================================
 ________________ test_a_changed_bundle_is_refused[drop_a_file] _________________
 
-tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1119/test_a_changed_bundle_is_refus0')
-damage = <function drop_a_file at 0x108774b80>
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1212/test_a_changed_bundle_is_refus0')
+damage = <function drop_a_file at 0x108595440>
 
     @pytest.mark.parametrize("damage", [flip_a_byte, drop_a_file, add_a_file, change_the_manifest])
     def test_a_changed_bundle_is_refused(tmp_path: Path, damage: Callable[[Path], None]) -> None:
@@ -17,7 +17,7 @@ damage = <function drop_a_file at 0x108774b80>
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 E       Failed: DID NOT RAISE BundleRefused
 
-tests/test_world_bundle.py:247: Failed
+tests/test_world_bundle.py:265: Failed
 =========================== short test summary info ============================
 FAILED tests/test_world_bundle.py::test_a_changed_bundle_is_refused[drop_a_file]
 1 failed in 0.04s
