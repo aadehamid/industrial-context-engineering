@@ -12,7 +12,7 @@
      "version": "pytest 9.1.1",
      "runtime": "CPython 3.13.18",
      "configuration": "uv run --quiet --locked --no-env-file pytest -v -p no:cacheprovider tests/test_world_bundle.py tests/test_world_bundle_controls.py",
-     "scope": "25 test functions on bundles that the tests write themselves, with each kind of damage, and all 95 shared cases against PPC's expected answers.",
+     "scope": "26 test functions on bundles that the tests write themselves, with each kind of damage, and all 95 shared cases against PPC's expected answers.",
      "assumptions": [
       "The bundles in the tests are made up and small.",
       "PPC's coding agent wrote the expected answers of the shared cases. No person has checked them yet."
@@ -50,7 +50,7 @@
      "version": "the committed revision of the script, with pytest 9.1.1",
      "runtime": "CPython 3.13.18",
      "configuration": "uv run --quiet --locked --no-env-file python scripts/world_bundle_controls.py --logs <folder>",
-     "scope": "15 single changes, one at a time, in a copy of the files. The named test must fail by assertion with the expected words, and must pass again after the change is undone.",
+     "scope": "16 single changes, one at a time, in a copy of the files. The named test must fail by assertion with the expected words, and must pass again after the change is undone.",
      "assumptions": [
       "Each control is one change. Combinations are not tried.",
       "A control shows that its test notices that change. It does not show that the test notices every fault."
