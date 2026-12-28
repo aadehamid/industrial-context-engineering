@@ -1,0 +1,6 @@
+control: file-of-the-kept-back-months-opened
+stage: restored
+test: test_a_file_of_the_kept_back_months_is_refused
+exit: 0
+.                                                                        [100%]
+1 passed in 0.04s

@@ -2,10 +2,10 @@
  "format": "verification-results/1",
  "runs": {
   "WM2-PROJ-05/reader-tests": {
-   "revision": "a6d5d6d3470f9fa3d809cc9cd2e957e26f9f4e93",
-   "fingerprint": "511854fad848638f54aa29dfc98e97aaec6b4e923c6b22a260e0b44780cd1d2b",
+   "revision": "948ca7a8eefff130bf8c7f63a70db14a2c90e3b9",
+   "fingerprint": "6e0e4174a621f19e2b533bea715e8272d77bb22d8847ddbe51997293277f0fca",
    "outcome": "TESTED",
-   "detail": "Exit 0. 71 tests ran and passed.",
+   "detail": "Exit 0. 73 tests ran and passed.",
    "execution": {
     "tool": "pytest",
     "version": "pytest 9.1.1",
@@ -16,7 +16,7 @@
     "artifacts": [
      {
       "path": "logs/reader-tests.log",
-      "sha256": "940f00a2d1dae794a7e127a26db8df23459c3067ee040237ed9a73e4609cf11d"
+      "sha256": "de15474a544b3266678c942b4b1f2385e349150967376f72a7a994b96d3a6fdc"
      }
     ]
    },
@@ -26,19 +26,19 @@
     "restored": true,
     "failure": {
      "path": "controls/changed-byte-accepted.changed.log",
-     "sha256": "ae514c65bca797f879f75d12497c05edae17323945717835b34bf8e2cb5268bd"
+     "sha256": "e1f23caa9d982b89b2cce629e2d8736d5fde32a5c90599a882a46bb1a3198ec8"
     },
     "rerun": {
      "path": "controls/changed-byte-accepted.restored.log",
-     "sha256": "2d0f6bc0351e10596b5a5e7c65fce1e68bfde35193cc18f8957d12f1033b63be"
+     "sha256": "1e105b67a5cbb2d56b451a8c75ef655ecacb151b903d283845227612cdb13979"
     }
    }
   },
   "WM2-PROJ-05/negative-controls": {
-   "revision": "a6d5d6d3470f9fa3d809cc9cd2e957e26f9f4e93",
-   "fingerprint": "8d00cb62906abf07a86d968a8b395347e32759b6e151c21cc4e803fb71772a74",
+   "revision": "948ca7a8eefff130bf8c7f63a70db14a2c90e3b9",
+   "fingerprint": "35ea7bb5a56e374647292a70d78b775dc00b6ff71b9069f28ebe99b28bf4e4d8",
    "outcome": "TESTED",
-   "detail": "Exit 0. 15 of 15 changes were noticed, and each test passed again after the change was undone. The folder controls holds both logs of each control.",
+   "detail": "Exit 0. 16 of 16 changes were noticed, and each test passed again after the change was undone. The folder controls holds both logs of each control.",
    "execution": {
     "tool": "scripts/world_bundle_controls.py",
     "version": "the committed revision of the script, with pytest 9.1.1",
@@ -49,51 +49,59 @@
     "artifacts": [
      {
       "path": "logs/negative-controls.log",
-      "sha256": "d00dc95d9fd9a0eee175a54b6c66db71e080ec7310c372fbadfde68c6a151ebb"
+      "sha256": "c07037c04c115ce911f66d0e81d1df1c14b7945ad8d0cae7d9297466db54226d"
      },
      {
       "path": "controls/added-file-accepted.changed.log",
-      "sha256": "32100c4000772633e5c5b04a7953eb813a126e63a7f12002090c21c859e36eb6"
+      "sha256": "57bfcef9f4553d7a45fd99ba2ef6869771d27fb149aee74446749f7c03e23fe1"
      },
      {
       "path": "controls/added-file-accepted.restored.log",
-      "sha256": "eb8d89d08cef7bc4f6a0ac3335c056a6d6b699fe24d3fb8eb685761196a0505f"
+      "sha256": "7830ec19653031fdb6f595c661ad208312d4d3d9f5055e64b44a0a2dfcd8c916"
      },
      {
       "path": "controls/changed-byte-accepted.changed.log",
-      "sha256": "ae514c65bca797f879f75d12497c05edae17323945717835b34bf8e2cb5268bd"
+      "sha256": "e1f23caa9d982b89b2cce629e2d8736d5fde32a5c90599a882a46bb1a3198ec8"
      },
      {
       "path": "controls/changed-byte-accepted.restored.log",
-      "sha256": "2d0f6bc0351e10596b5a5e7c65fce1e68bfde35193cc18f8957d12f1033b63be"
+      "sha256": "1e105b67a5cbb2d56b451a8c75ef655ecacb151b903d283845227612cdb13979"
      },
      {
       "path": "controls/colliding-name-merged.changed.log",
-      "sha256": "579e00a36ba31ee809458bd9723be6021b82d2bba6d1b6a08b2b9a7a8993c0bc"
+      "sha256": "cd67f1e79284b26e48573b3e0c1e5b3ff9a02c0842c5e3e6541216d1b99284c8"
      },
      {
       "path": "controls/colliding-name-merged.restored.log",
-      "sha256": "79167a925ec993017b7e0fe26130de3a3f280d2fbdfda6575e4208a5df1c80fa"
+      "sha256": "07aa00bcf2034da30674c01f369c2bd79add054fe1377cf21fb9fc79c37e127c"
      },
      {
       "path": "controls/delivered-row-visible-too-early.changed.log",
-      "sha256": "bd04080d4fc9a05c1a6a310935af11bf6b463c6fb2514d2e9f1034a327139b7d"
+      "sha256": "96460117bacd6992951b7be28b86c10085958e126626ec067dbe9fe0fab64913"
      },
      {
       "path": "controls/delivered-row-visible-too-early.restored.log",
       "sha256": "3d1aec4cb4caaa50b47bbd898d204fc38b1bfbc5b7a2cd8a18b6bd8a34b12ecf"
      },
      {
+      "path": "controls/file-of-the-kept-back-months-opened.changed.log",
+      "sha256": "d04025da9ae956a423811f75c9cfccfd71fb4a2fe4b29c302a50f1a2e021a55d"
+     },
+     {
+      "path": "controls/file-of-the-kept-back-months-opened.restored.log",
+      "sha256": "b6a11f33f20a3999e203bb21f64c0df647401f4f8d66c3ff4f2ef0aab17d0a98"
+     },
+     {
       "path": "controls/forbidden-word-accepted.changed.log",
-      "sha256": "37007cb470f55f84bf183bbfa596fb74955f22f89fa6ccb893e03fad3f01a8c1"
+      "sha256": "d6694d525e92cd9a9ce214b6b5691e7bdb38c927b89c8ad8abd36b0c446ad70b"
      },
      {
       "path": "controls/forbidden-word-accepted.restored.log",
-      "sha256": "1f814332e78839f5686915a4b755ad16f4069cfd690bc3cc2f2c069688c7077a"
+      "sha256": "1e0f68f582ca66228b60e896c1be74c3d135f6ffc2c76a3eafcbaa88d08a1ebd"
      },
      {
       "path": "controls/kept-back-months-opened.changed.log",
-      "sha256": "0c044cb35137eefe22b050738e671555208255de2c65d1dfeb880481d3376e0e"
+      "sha256": "9a281867d8f81849d756cf0df9ef0afb436f661f2be20c8d76300cfe9fde1169"
      },
      {
       "path": "controls/kept-back-months-opened.restored.log",
@@ -101,39 +109,39 @@
      },
      {
       "path": "controls/late-row-with-wrong-clocks.changed.log",
-      "sha256": "7746f91d1dec57abe4f27825a4d72a1b6a82689bfc2e8210741d9b11c1225a41"
+      "sha256": "d1b52502441f8793ec15b42f488d5f44eb53dc55e5cee718cc6de9ba3f9075e4"
      },
      {
       "path": "controls/late-row-with-wrong-clocks.restored.log",
-      "sha256": "5fb0e6f8360870a73a95542857d005a5b16711acd260743cce76484d000a6b2f"
+      "sha256": "0df33198466b15b951ccef9f1ec5594b2d57478885b08f146f507cc415804c0a"
      },
      {
       "path": "controls/later-cutoff-answered.changed.log",
-      "sha256": "f8d2793db61d5d47b46eb6746b3c604f9a5122d40b7af57ff5fae6d51fe3f041"
+      "sha256": "4a6904312a1976632de4d33a6570350f4319cb11453e307c4b362b3c0243d970"
      },
      {
       "path": "controls/later-cutoff-answered.restored.log",
-      "sha256": "eacc0ac44f4967e3cac99ed4ba7d4f30a985a417b654c6129c34f76333c68489"
+      "sha256": "2b49d1913cfc988742148d9dc53943ba20f88794a21370096256a03926dd710e"
      },
      {
       "path": "controls/missing-file-accepted.changed.log",
-      "sha256": "62bf7d62c52821b4964cde7f274c222c67740d8ab3613e13697a76cb4ecc05ca"
+      "sha256": "59a3579d0fcb436298ac417e595af126fc14bb0f187aac6d773f1a98abac673c"
      },
      {
       "path": "controls/missing-file-accepted.restored.log",
-      "sha256": "8abea9f57e7753897411ef1d6555513a4958e525144640658367910f17b087ec"
+      "sha256": "fed910a84bee56ff10944ad62564553f09120518fa633410b43fe8be2ee565fc"
      },
      {
       "path": "controls/near-name-accepted.changed.log",
-      "sha256": "2ff0a45f9ec7275c0ba1ebc3b6ebb0ba1cb9075164ad6781a53dfcb5a83661b4"
+      "sha256": "3863bc982e6ef51389fa1b2ba8e37b20f1d10434a97f8bd7d5c836031bc9453a"
      },
      {
       "path": "controls/near-name-accepted.restored.log",
-      "sha256": "856165a2e11d4fc97007e92faea732826682b0332d40a32fd9d6b15b6a1200f2"
+      "sha256": "8d68b70ad2a7ed80e8f416c53c78f4857b4c767df59449bb11b34dc2dbb9b45d"
      },
      {
       "path": "controls/retired-name-still-counts.changed.log",
-      "sha256": "673741a1ad807838af0ace06a6f59ef49247952ad9841493a033765bd4cd2b24"
+      "sha256": "28935e226319b7fafb9805d9ee97c4b551348936f03cee4e4600bb9efa92fa5e"
      },
      {
       "path": "controls/retired-name-still-counts.restored.log",
@@ -141,15 +149,15 @@
      },
      {
       "path": "controls/row-after-the-cutoff-accepted.changed.log",
-      "sha256": "749dc50e196ff23aa64715f5e24b6e751dc919d50a9e4ceb0a59a8fc10cf0885"
+      "sha256": "8019e65b283747570aacae06c6a2911741660fc670c545e032f3f8cdad5341bf"
      },
      {
       "path": "controls/row-after-the-cutoff-accepted.restored.log",
-      "sha256": "b05cec4fb8fd4557624ff9bea3841a71a70e0bc274be7d314770b572e3294bac"
+      "sha256": "015c1d9ff9b4a65fe8ad3a382afe952ac5af444fe8e47102f819250fe423cdeb"
      },
      {
       "path": "controls/shared-cases-not-asked.changed.log",
-      "sha256": "1ad3b333e3513905764b6423e54330e4dd2ae0fa78515dd7e98f9809baad1a72"
+      "sha256": "17171d3b874a2c8247b9a7704ef73105702331f8de2cbe67b0835ad2837dc99a"
      },
      {
       "path": "controls/shared-cases-not-asked.restored.log",
@@ -157,26 +165,26 @@
      },
      {
       "path": "controls/unusable-factor-accepted.changed.log",
-      "sha256": "d414a5d3db61b1d0f48407799d8ed749df9bc64c604d80fc30407105a02b6f7f"
+      "sha256": "51175fe9197ac960cce94f599aff971ca30b503e5ae2415507212295994901ac"
      },
      {
       "path": "controls/unusable-factor-accepted.restored.log",
-      "sha256": "d39f2cdea7766b5a429280a23d01d7881afce7204df4477f10ebf83d1049874a"
+      "sha256": "f3e07c41c34be470f7dcd9b9fe03ee54eacbeed0e47ef3ce0a1d3265f51da88b"
      },
      {
       "path": "controls/wrong-factor-coerced.changed.log",
-      "sha256": "2e4f23f5b5adf0cbf22c2c2062b60e0c3cba50be4d59fa6e7765fa65f3f15472"
+      "sha256": "297b123964c96dba1d1865bf1caf05f72e30b1cbdabc010ba85eb186c38eacad"
      },
      {
       "path": "controls/wrong-factor-coerced.restored.log",
-      "sha256": "316578d641aa18fb6aab6615a96f5cae0eb207d777a4635ac606c94053bf5e40"
+      "sha256": "a094ce628c5cdffb3163b16c6244112fb1a125a2a188ae875952f7bf1989ccbe"
      }
     ]
    }
   },
   "WM2-PROJ-05/trial-bundle": {
-   "revision": "a6d5d6d3470f9fa3d809cc9cd2e957e26f9f4e93",
-   "fingerprint": "c97e6423b892755d5816fddcecb54564f7aefe19be091e5e422e723a2c3d88cf",
+   "revision": "948ca7a8eefff130bf8c7f63a70db14a2c90e3b9",
+   "fingerprint": "9a6e30c5a6d314dd484ae247bc9af60e5bf065bff7fbd53b62f60288b5a2f24f",
    "outcome": "TESTED",
    "detail": "Exit 0. It checks every file and shared case and gives each exported name an answer.",
    "execution": {
@@ -189,7 +197,7 @@
     "artifacts": [
      {
       "path": "logs/trial-bundle.log",
-      "sha256": "636aabfa2e75eee234493788da51eeb52ba292ac520c0bfd99b3298f1bb156c2"
+      "sha256": "1fe9cfad865f307b24135b4ced3716f33f3cd37f9a2420262cc68915d101b761"
      }
     ]
    }

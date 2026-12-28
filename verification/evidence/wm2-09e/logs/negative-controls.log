@@ -1,5 +1,5 @@
 check: WM2-PROJ-05/negative-controls
-revision: a6d5d6d3470f9fa3d809cc9cd2e957e26f9f4e93
+revision: 948ca7a8eefff130bf8c7f63a70db14a2c90e3b9
 command: uv run --quiet --locked --no-env-file python scripts/world_bundle_controls.py --logs <logs>/controls
 exit code: 0
 --- stdout ---
@@ -12,13 +12,14 @@ missing-file-accepted: noticed, and passes again
 added-file-accepted: noticed, and passes again
 forbidden-word-accepted: noticed, and passes again
 kept-back-months-opened: noticed, and passes again
+file-of-the-kept-back-months-opened: noticed, and passes again
 shared-cases-not-asked: noticed, and passes again
 delivered-row-visible-too-early: noticed, and passes again
 row-after-the-cutoff-accepted: noticed, and passes again
 later-cutoff-answered: noticed, and passes again
 unusable-factor-accepted: noticed, and passes again
 late-row-with-wrong-clocks: noticed, and passes again
-15 of 15 noticed
+16 of 16 noticed
 
 --- stderr ---
 

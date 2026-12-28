@@ -3,4 +3,4 @@ stage: restored
 test: test_a_changed_bundle_is_refused[add_a_file]
 exit: 0
 .                                                                        [100%]
-1 passed in 0.03s
+1 passed in 0.04s

@@ -1,0 +1,31 @@
+control: file-of-the-kept-back-months-opened
+stage: changed
+test: test_a_file_of_the_kept_back_months_is_refused
+exit: 1
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________________ test_a_file_of_the_kept_back_months_is_refused ________________
+
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1361/test_a_file_of_the_kept_back_m0')
+
+    def test_a_file_of_the_kept_back_months_is_refused(tmp_path: Path) -> None:
+        files = {**content(), f"documents/{consumer.HOLDOUT}/notes.json": []}
+>       refuse(tmp_path, files, f"notes.json belongs to {consumer.HOLDOUT}")
+
+tests/test_world_bundle.py:312: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1361/test_a_file_of_the_kept_back_m0')
+files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
+words = 'notes.json belongs to r25_holdout', header = {}
+
+    def refuse(folder: Path, files: Content, words: str, **header: Any) -> None:
+        """A bundle with a correct digest is still refused for what it holds."""
+>       with pytest.raises(consumer.BundleRefused, match=words):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE BundleRefused
+
+tests/test_world_bundle.py:297: Failed
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_a_file_of_the_kept_back_months_is_refused
+1 failed in 0.06s

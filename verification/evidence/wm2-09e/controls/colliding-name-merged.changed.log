@@ -13,7 +13,7 @@ E
 E         Left contains one more item: "TAG-06: 'ppc:tag/5A-FI-5101', and 'UNRESOLVED' is expected"
 E         Use -v to get more diff
 
-tests/test_world_bundle.py:240: AssertionError
+tests/test_world_bundle.py:266: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_world_bundle.py::test_this_adapter_answers_every_shared_case
-1 failed in 0.04s
+1 failed in 0.05s
