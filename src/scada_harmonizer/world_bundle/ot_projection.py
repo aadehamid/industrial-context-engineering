@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -79,7 +80,10 @@ def pinned_digest(lockfile: Path = LOCKFILE) -> str:
         raise consumer.BundleRefused("consumer.py is not the copy that the lockfile names")
     if lock["expected_manifest_sha256"] is None:
         raise consumer.BundleRefused(f"no bundle is pinned: {lock['note']}")
-    return lock["expected_manifest_sha256"]
+    digest = lock["expected_manifest_sha256"]
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise consumer.BundleRefused("the lockfile gives no SHA-256 for the manifest")
+    return digest
 
 
 def _finite(number: Any) -> bool:
@@ -90,11 +94,15 @@ def _finite(number: Any) -> bool:
         return False
 
 
+def _has_texts(row: Any, names: Sequence[str]) -> bool:
+    return isinstance(row, dict) and all(
+        isinstance(row.get(name), str) and row[name].strip() for name in names
+    )
+
+
 def _checked(row: Any, names: Sequence[str], factor: str | None = None) -> Row:
     """Return a row that has a text under each name and, where one is due, a usable factor."""
-    if not isinstance(row, dict) or not all(
-        isinstance(row.get(name), str) and row[name].strip() for name in names
-    ):
+    if not _has_texts(row, names):
         raise consumer.BundleRefused(f"a row lacks one of {', '.join(names)}")
     if factor is not None:
         number = row.get(factor)
@@ -118,6 +126,10 @@ class OtWorld:
         worklist: Sequence[Row] = (),
         cutoff_utc: str | None = None,
     ) -> None:
+        if not all(
+            isinstance(table, list | tuple) for table in (assertions, units, conversions, worklist)
+        ):
+            raise consumer.BundleRefused("a table is no list of rows")
         self.cutoff_utc = cutoff_utc
         self._cutoff = None if cutoff_utc is None else consumer.micros(cutoff_utc)
         if cutoff_utc is not None and self._cutoff is None:
@@ -160,14 +172,14 @@ class OtWorld:
     def harmonize(
         self,
         *,
-        system: str,
-        namespace: str,
-        native_id: str,
-        at_utc: str,
-        value: float,
-        unit: str,
-        quantity_basis: str,
-        scale_factor: float,
+        system: Any,
+        namespace: Any,
+        native_id: Any,
+        at_utc: Any,
+        value: Any,
+        unit: Any,
+        quantity_basis: Any,
+        scale_factor: Any,
     ) -> Reading:
         """Return one reading in the unit in which its point is kept, or say why there is none."""
         point = self.resolve(system, namespace, native_id, at_utc)
@@ -219,15 +231,17 @@ class OtWorld:
 
     def harmonize_name(self, row: Row, value: float = 1.0) -> Reading:
         """Return what one row of the worklist means, with ``value`` as its number."""
+        if not isinstance(row, Mapping):
+            return Reading(UNRESOLVED, reason="the row is no object")
         return self.harmonize(
-            system=row["named_by"],
-            namespace=row["name_space"],
-            native_id=row["point_name"],
-            at_utc=row["effective_from_utc"],
+            system=row.get("named_by"),
+            namespace=row.get("name_space"),
+            native_id=row.get("point_name"),
+            at_utc=row.get("effective_from_utc"),
             value=value,
-            unit=row["unit"],
-            quantity_basis=row["quantity_basis"],
-            scale_factor=row["scale_factor"],
+            unit=row.get("unit"),
+            quantity_basis=row.get("quantity_basis"),
+            scale_factor=row.get("scale_factor"),
         )
 
 
@@ -235,11 +249,11 @@ def answer(case: Row) -> Any:
     """Answer one of the publisher's shared cases with the code that this repository runs."""
     given = case["given"]
     if case["kind"] == "tag":
-        try:
-            world = OtWorld(given["assertions"])
-        except consumer.BundleRefused:
+        rows = given["assertions"]
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             return UNRESOLVED
-        return world.resolve(
+        # A bundle with a nameless mapping is refused. In a shared case it matches no name.
+        return OtWorld([row for row in rows if _has_texts(row, _NATIVE)]).resolve(
             given["source_system"], given["source_namespace"], given["native_id"], given["at_utc"]
         )
     return consumer.answer(case)

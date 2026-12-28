@@ -18,6 +18,6 @@ Sparkplug B 3.0 / retained ISA-95 UNS contract and SHA-256 manifest tests live i
 Phase 2 declarative mapping execution, cross-source equivalence, UNECE flow-rate conversion, Sparkplug B 3.0 / retained ISA-95 UNS publisher, and live Mosquitto MQTT broker transport tests live in `tests/test_phase2_runtime.py` (seven tests).
 Phase 3a N22 Mosquitto ACL rule-level formal verification, N9/N10/N11/N20 historian and ISA-18.2 alarm/shelving invariants, `TimescaleDbHistorianSink` SQL checks, Docker Compose/TimescaleDB/Grafana structural checks, and live authenticated Mosquitto broker verification live in `tests/test_phase3_n22_and_historian.py` (eight tests).
 The reader of a pinned world bundle is tested in `tests/test_world_bundle.py`. `tests/test_world_bundle_controls.py` takes one of its guards away at a time and shows that a test notices.
-`uv run pytest` is **273 passed**. The count comes from `scripts/facts.py tests`.
+`uv run pytest` is **275 passed**. The count comes from `scripts/facts.py tests`.
 
 Run with `uv run pytest`.

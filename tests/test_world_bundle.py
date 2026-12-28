@@ -234,6 +234,32 @@ def test_a_question_of_the_wrong_kind_gets_no_value(world: OtWorld) -> None:
         assert world.resolve("historian", "site-prefix", "PLANT.A.FI_1", wrong) == UNRESOLVED
         for key in ("unit", "quantity_basis", "scale_factor"):
             assert world.harmonize_name({**world.worklist[0], key: wrong}).status == HOLD
+        assert world.harmonize_name(wrong).status == UNRESOLVED  # ty: ignore[invalid-argument-type]
+        if not isinstance(wrong, list):
+            with pytest.raises(consumer.BundleRefused, match="no list of rows"):
+                OtWorld(wrong)  # ty: ignore[invalid-argument-type]
+    for key in world.worklist[0]:
+        row = {name: held for name, held in world.worklist[0].items() if name != key}
+        used = key not in ("native_id", "delivered_at_utc", "ingested_at_utc")
+        assert (world.harmonize_name(row).status != RESOLVED) == used
+
+
+def test_a_shared_case_with_unusable_mappings_is_answered_like_the_publisher() -> None:
+    row = mapping("TI-1", "example:tag/TI-1", "short-name")
+    asked = {"source_system": "historian", "source_namespace": "short-name", "native_id": "TI-1"}
+    for rows in (
+        None,
+        7,
+        [7],
+        [row],
+        [row, {**row, "native_id": None}],
+        [{**row, "native_id": " "}],
+    ):
+        case = {"kind": "tag", "given": {**asked, "assertions": rows, "at_utc": NOW}}
+        assert answer(case) == consumer.answer(case)
+    assert answer({"kind": "tag", "given": {**asked, "assertions": [row, {}], "at_utc": NOW}}) == (
+        "example:tag/TI-1"
+    )
 
 
 def test_this_adapter_answers_every_shared_case() -> None:
@@ -277,12 +303,13 @@ def test_a_link_in_place_of_a_file_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "bundle" / "crosswalks" / "world_assertions.json"
     path.rename(tmp_path / "elsewhere.json")
     path.symlink_to(tmp_path / "elsewhere.json")
-    with pytest.raises(consumer.BundleRefused):
+    with pytest.raises(consumer.BundleRefused, match="is a link"):
         open_ot_world(tmp_path / "bundle", expected)
 
 
 def test_a_file_of_the_kept_back_months_is_refused(tmp_path: Path) -> None:
-    refuse(tmp_path, {**content(), f"evidence/{consumer.HOLDOUT}/notes.json": []}, "belongs to")
+    files = {**content(), f"documents/{consumer.HOLDOUT}/notes.json": []}
+    refuse(tmp_path, files, f"notes.json belongs to {consumer.HOLDOUT}")
 
 
 def test_a_forbidden_word_is_refused(tmp_path: Path) -> None:
@@ -369,6 +396,10 @@ def test_nothing_opens_before_a_digest_is_pinned(tmp_path: Path) -> None:
     for wrong in ([], sorted(lock), "lock", None):
         path.write_text(json.dumps(wrong))
         with pytest.raises(consumer.BundleRefused, match="other keys"):
+            pinned_digest(path)
+    for wrong in (123, [], "bad", "A" * 64):
+        path.write_text(json.dumps({**lock, "expected_manifest_sha256": wrong}))
+        with pytest.raises(consumer.BundleRefused, match="gives no SHA-256"):
             pinned_digest(path)
 
 

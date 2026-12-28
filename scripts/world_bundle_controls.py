@@ -111,6 +111,14 @@ CONTROLS = (
         "SPL-02",
     ),
     Control(
+        "file-of-the-kept-back-months-opened",
+        READER,
+        "        if _of_the_holdout(path) and evaluation is not True:\n",
+        "        if False:\n",
+        "test_a_file_of_the_kept_back_months_is_refused",
+        "DID NOT RAISE",
+    ),
+    Control(
         "shared-cases-not-asked",
         ADAPTER,
         "    problems = consumer.vector_problems(held[consumer.VECTORS], answer)\n",
