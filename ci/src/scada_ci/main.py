@@ -6,6 +6,7 @@ from dagger import DefaultPath, Ignore, check, dag, function, object_type
 # Allow project inputs, not the host checkout's Git history or local agent state.
 SOURCE_FILTER = [
     "**",
+    "!.gitattributes",
     "!.github/",
     "!.github/**",
     "!.gitignore",
@@ -37,6 +38,8 @@ SOURCE_FILTER = [
     "!src/**",
     "!tests/",
     "!tests/**",
+    "!verification/",
+    "!verification/**",
     "!data/",
     "!data/README.md",
     "!data/cache/",

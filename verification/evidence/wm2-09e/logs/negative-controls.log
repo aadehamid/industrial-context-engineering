@@ -1,0 +1,22 @@
+check: WM2-PROJ-05/negative-controls
+revision: d5fca283ee8491185c3fcf3d6746024b1d5caf17
+command: uv run --quiet --locked --no-env-file python scripts/world_bundle_controls.py --logs <logs>/controls
+exit code: 0
+--- stdout ---
+colliding-name-merged: noticed, and passes again
+retired-name-still-counts: noticed, and passes again
+near-name-accepted: noticed, and passes again
+wrong-factor-coerced: noticed, and passes again
+changed-byte-accepted: noticed, and passes again
+missing-file-accepted: noticed, and passes again
+added-file-accepted: noticed, and passes again
+forbidden-word-accepted: noticed, and passes again
+kept-back-months-opened: noticed, and passes again
+shared-cases-not-asked: noticed, and passes again
+delivered-row-visible-too-early: noticed, and passes again
+unusable-factor-accepted: noticed, and passes again
+late-row-with-wrong-clocks: noticed, and passes again
+13 of 13 noticed
+
+--- stderr ---
+

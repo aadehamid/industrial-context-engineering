@@ -1,0 +1,6 @@
+control: wrong-factor-coerced
+stage: restored
+test: test_each_way_to_name_a_tag_gives_one_meaning_or_none
+exit: 0
+.                                                                        [100%]
+1 passed in 0.03s

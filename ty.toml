@@ -12,3 +12,5 @@ python-version = "3.13"
 
 [src]
 include = ["src", "tests"]
+# A verbatim copy from the publisher of the world bundle, checked by its digest.
+exclude = ["src/scada_harmonizer/world_bundle/consumer.py"]

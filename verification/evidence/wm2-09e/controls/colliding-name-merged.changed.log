@@ -1,0 +1,19 @@
+control: colliding-name-merged
+stage: changed
+test: test_this_adapter_answers_every_shared_case
+exit: 1
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_this_adapter_answers_every_shared_case __________________
+
+    def test_this_adapter_answers_every_shared_case() -> None:
+>       assert consumer.vector_problems(json.loads(VECTORS.read_bytes()), answer) == []
+E       assert ["TAG-06: 'pp... is expected"] == []
+E         
+E         Left contains one more item: "TAG-06: 'ppc:tag/5A-FI-5101', and 'UNRESOLVED' is expected"
+E         Use -v to get more diff
+
+tests/test_world_bundle.py:222: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_this_adapter_answers_every_shared_case
+1 failed in 0.03s

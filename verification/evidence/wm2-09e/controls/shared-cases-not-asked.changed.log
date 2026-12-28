@@ -1,0 +1,33 @@
+control: shared-cases-not-asked
+stage: changed
+test: test_a_bundle_whose_cases_this_adapter_fails_is_refused
+exit: 1
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________ test_a_bundle_whose_cases_this_adapter_fails_is_refused ____________
+
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1125/test_a_bundle_whose_cases_this0')
+
+    def test_a_bundle_whose_cases_this_adapter_fails_is_refused(tmp_path: Path) -> None:
+        files = content()
+        case = next(one for one in files[consumer.VECTORS]["cases"] if one["kind"] == "tag")
+        case["expected"] = "another point"
+>       refuse(tmp_path, files, "shared case")
+
+tests/test_world_bundle.py:278: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1125/test_a_bundle_whose_cases_this0')
+files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
+words = 'shared case', header = {}
+
+    def refuse(folder: Path, files: Content, words: str, **header: Any) -> None:
+        """A bundle with a correct digest is still refused for what it holds."""
+>       with pytest.raises(consumer.BundleRefused, match=words):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE BundleRefused
+
+tests/test_world_bundle.py:253: Failed
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_a_bundle_whose_cases_this_adapter_fails_is_refused
+1 failed in 0.05s

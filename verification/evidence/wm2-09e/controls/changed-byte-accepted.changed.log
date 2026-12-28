@@ -1,0 +1,23 @@
+control: changed-byte-accepted
+stage: changed
+test: test_a_changed_bundle_is_refused[flip_a_byte]
+exit: 1
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________________ test_a_changed_bundle_is_refused[flip_a_byte] _________________
+
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1117/test_a_changed_bundle_is_refus0')
+damage = <function flip_a_byte at 0x1083709a0>
+
+    @pytest.mark.parametrize("damage", [flip_a_byte, drop_a_file, add_a_file, change_the_manifest])
+    def test_a_changed_bundle_is_refused(tmp_path: Path, damage: Callable[[Path], None]) -> None:
+        expected = write_bundle(tmp_path / "bundle", content())
+        damage(tmp_path / "bundle")
+>       with pytest.raises(consumer.BundleRefused):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE BundleRefused
+
+tests/test_world_bundle.py:247: Failed
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_a_changed_bundle_is_refused[flip_a_byte]
+1 failed in 0.04s

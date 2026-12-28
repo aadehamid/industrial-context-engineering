@@ -1,0 +1,94 @@
+control: unusable-factor-accepted
+stage: changed
+test: test_a_row_that_cannot_be_used_is_refused
+exit: 1
+...FF.....                                                               [100%]
+=================================== FAILURES ===================================
+_ test_a_row_that_cannot_be_used_is_refused[unit_conversions-change3-positive number] _
+
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1127/test_a_row_that_cannot_be_used3')
+table = 'unit_conversions', change = {'scale_factor': 0}
+words = 'positive number'
+
+    @pytest.mark.parametrize(
+        ("table", "change", "words"),
+        [
+            ("unit_contracts", {"unit": None}, "lacks one of"),
+            ("unit_contracts", {"quantity_basis": " "}, "lacks one of"),
+            ("unit_conversions", {"declared_unit": 7}, "lacks one of"),
+            ("unit_conversions", {"scale_factor": 0}, "positive number"),
+            ("unit_conversions", {"scale_factor": -1.0}, "positive number"),
+            ("unit_conversions", {"scale_factor": True}, "positive number"),
+            ("point_worklist", {"scale_factor": "1"}, "positive number"),
+            ("point_worklist", {"point_name": None}, "lacks one of"),
+            ("point_worklist", {"ingested_at_utc": "2026-06-01"}, "clocks out of order"),
+            ("point_worklist", {"ingested_at_utc": START}, "clocks out of order"),
+        ],
+    )
+    def test_a_row_that_cannot_be_used_is_refused(
+        tmp_path: Path, table: str, change: dict[str, Any], words: str
+    ) -> None:
+        files = content()
+        files[f"projections/ice_ot_l0/{table}.json"][0].update(change)
+>       refuse(tmp_path, files, words)
+
+tests/test_world_bundle.py:310: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1127/test_a_row_that_cannot_be_used3')
+files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
+words = 'positive number', header = {}
+
+    def refuse(folder: Path, files: Content, words: str, **header: Any) -> None:
+        """A bundle with a correct digest is still refused for what it holds."""
+>       with pytest.raises(consumer.BundleRefused, match=words):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE BundleRefused
+
+tests/test_world_bundle.py:253: Failed
+_ test_a_row_that_cannot_be_used_is_refused[unit_conversions-change4-positive number] _
+
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1127/test_a_row_that_cannot_be_used4')
+table = 'unit_conversions', change = {'scale_factor': -1.0}
+words = 'positive number'
+
+    @pytest.mark.parametrize(
+        ("table", "change", "words"),
+        [
+            ("unit_contracts", {"unit": None}, "lacks one of"),
+            ("unit_contracts", {"quantity_basis": " "}, "lacks one of"),
+            ("unit_conversions", {"declared_unit": 7}, "lacks one of"),
+            ("unit_conversions", {"scale_factor": 0}, "positive number"),
+            ("unit_conversions", {"scale_factor": -1.0}, "positive number"),
+            ("unit_conversions", {"scale_factor": True}, "positive number"),
+            ("point_worklist", {"scale_factor": "1"}, "positive number"),
+            ("point_worklist", {"point_name": None}, "lacks one of"),
+            ("point_worklist", {"ingested_at_utc": "2026-06-01"}, "clocks out of order"),
+            ("point_worklist", {"ingested_at_utc": START}, "clocks out of order"),
+        ],
+    )
+    def test_a_row_that_cannot_be_used_is_refused(
+        tmp_path: Path, table: str, change: dict[str, Any], words: str
+    ) -> None:
+        files = content()
+        files[f"projections/ice_ot_l0/{table}.json"][0].update(change)
+>       refuse(tmp_path, files, words)
+
+tests/test_world_bundle.py:310: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1127/test_a_row_that_cannot_be_used4')
+files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
+words = 'positive number', header = {}
+
+    def refuse(folder: Path, files: Content, words: str, **header: Any) -> None:
+        """A bundle with a correct digest is still refused for what it holds."""
+>       with pytest.raises(consumer.BundleRefused, match=words):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE BundleRefused
+
+tests/test_world_bundle.py:253: Failed
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_conversions-change3-positive number]
+FAILED tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_conversions-change4-positive number]
+2 failed, 8 passed in 0.09s

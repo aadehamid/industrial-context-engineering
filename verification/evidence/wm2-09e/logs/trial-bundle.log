@@ -1,0 +1,9 @@
+check: WM2-PROJ-05/trial-bundle
+revision: d5fca283ee8491185c3fcf3d6746024b1d5caf17
+command: uv run --quiet --locked --no-env-file python -m scada_harmonizer.world_bundle <bundle> --sha256 7faf62388fc2a4e86cad9bd36b3283bddc500153e35956b438048655b8ccf698 --check-only
+exit code: 0
+--- stdout ---
+accepted: every file and shared case was checked, and each exported name got an answer
+
+--- stderr ---
+

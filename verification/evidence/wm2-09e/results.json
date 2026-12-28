@@ -1,0 +1,182 @@
+{
+ "format": "verification-results/1",
+ "runs": {
+  "WM2-PROJ-05/reader-tests": {
+   "revision": "d5fca283ee8491185c3fcf3d6746024b1d5caf17",
+   "fingerprint": "9ca6291603c127ea14aa671b856f4f0b3fbd2faa4ceee30c4824aa7fc8c09f3b",
+   "outcome": "TESTED",
+   "detail": "Exit 0. 59 tests ran and passed.",
+   "execution": {
+    "tool": "pytest",
+    "version": "pytest 9.1.1",
+    "runtime": "CPython 3.13.18",
+    "configuration": "uv run --quiet --locked --no-env-file pytest -v -p no:cacheprovider tests/test_world_bundle.py tests/test_world_bundle_controls.py",
+    "command": "uv run --quiet --locked --no-env-file pytest -v -p no:cacheprovider tests/test_world_bundle.py tests/test_world_bundle_controls.py",
+    "fresh": true,
+    "artifacts": [
+     {
+      "path": "logs/reader-tests.log",
+      "sha256": "60653260f4972a1c59335d76254567ae14feb440735e9bf5291147ce239c5129"
+     }
+    ]
+   },
+   "control": {
+    "fault": "The reader compares only the length of a file, and no longer its SHA-256.",
+    "detected": true,
+    "restored": true,
+    "failure": {
+     "path": "controls/changed-byte-accepted.changed.log",
+     "sha256": "ffb75b358e15a8435137ceafaa4997e2f2bf174afa5bcff53fbff44af7d6fe77"
+    },
+    "rerun": {
+     "path": "controls/changed-byte-accepted.restored.log",
+     "sha256": "2d0f6bc0351e10596b5a5e7c65fce1e68bfde35193cc18f8957d12f1033b63be"
+    }
+   }
+  },
+  "WM2-PROJ-05/negative-controls": {
+   "revision": "d5fca283ee8491185c3fcf3d6746024b1d5caf17",
+   "fingerprint": "7e05622145eb6084a4071d97b5de5edf0de3fb10936e43ac6edbfe4c7555ae8c",
+   "outcome": "TESTED",
+   "detail": "Exit 0. 13 of 13 changes were noticed, and each test passed again after the change was undone. The folder controls holds both logs of each control.",
+   "execution": {
+    "tool": "scripts/world_bundle_controls.py",
+    "version": "the committed revision of the script, with pytest 9.1.1",
+    "runtime": "CPython 3.13.18",
+    "configuration": "uv run --quiet --locked --no-env-file python scripts/world_bundle_controls.py --logs <folder>",
+    "command": "uv run --quiet --locked --no-env-file python scripts/world_bundle_controls.py --logs <logs>/controls",
+    "fresh": true,
+    "artifacts": [
+     {
+      "path": "logs/negative-controls.log",
+      "sha256": "60dfecd957abbc5f6edeb33679932b9147f909c35c97137de96c6c87a560bddb"
+     },
+     {
+      "path": "controls/added-file-accepted.changed.log",
+      "sha256": "a83e313a46a027f6ebed29f5fa65537e61396cf5f9030ef6b4af20d59d8953b3"
+     },
+     {
+      "path": "controls/added-file-accepted.restored.log",
+      "sha256": "eb8d89d08cef7bc4f6a0ac3335c056a6d6b699fe24d3fb8eb685761196a0505f"
+     },
+     {
+      "path": "controls/changed-byte-accepted.changed.log",
+      "sha256": "ffb75b358e15a8435137ceafaa4997e2f2bf174afa5bcff53fbff44af7d6fe77"
+     },
+     {
+      "path": "controls/changed-byte-accepted.restored.log",
+      "sha256": "2d0f6bc0351e10596b5a5e7c65fce1e68bfde35193cc18f8957d12f1033b63be"
+     },
+     {
+      "path": "controls/colliding-name-merged.changed.log",
+      "sha256": "f822cace46d91bb474624e9731c9afcaee5b86f96920463b07ddcdf95fc7de5b"
+     },
+     {
+      "path": "controls/colliding-name-merged.restored.log",
+      "sha256": "fffc7716b68b9d68f2242c0d0c9f93642cb13042f5180b074620e32c319d2530"
+     },
+     {
+      "path": "controls/delivered-row-visible-too-early.changed.log",
+      "sha256": "659b9de30c9ed780aa59fd8de5795d3beb62f2908ee33bd2148c5b85c63d6ec2"
+     },
+     {
+      "path": "controls/delivered-row-visible-too-early.restored.log",
+      "sha256": "0fd9e63f9afa86ec2bfbf407c3b5644fe297cf82c10786dece277febf84e614f"
+     },
+     {
+      "path": "controls/forbidden-word-accepted.changed.log",
+      "sha256": "fddc440d68b294c7dc0caa414a4b4c3817690e368e357b6719751d43af8bcf50"
+     },
+     {
+      "path": "controls/forbidden-word-accepted.restored.log",
+      "sha256": "1f814332e78839f5686915a4b755ad16f4069cfd690bc3cc2f2c069688c7077a"
+     },
+     {
+      "path": "controls/kept-back-months-opened.changed.log",
+      "sha256": "334deb0cd718a21f62506d48be5342fc7f1d45d52eb963c1ae57fd5c70b330a3"
+     },
+     {
+      "path": "controls/kept-back-months-opened.restored.log",
+      "sha256": "3f3b805afcfe664804cdeb148840da1c869804d47b3de8846bcdc5fd64df6b72"
+     },
+     {
+      "path": "controls/late-row-with-wrong-clocks.changed.log",
+      "sha256": "fea24cadfd43f4a71cd7c169f20f8ead84301d4ddaccfb437087400cd0cefc73"
+     },
+     {
+      "path": "controls/late-row-with-wrong-clocks.restored.log",
+      "sha256": "10f5f2647af44d6cc49cf6026a02bf30d8f6680e71223d3d3dcd8e5ad53baea1"
+     },
+     {
+      "path": "controls/missing-file-accepted.changed.log",
+      "sha256": "ecb6fd9e57b6f9a7e0674bb8433e5858b660fc7bc563fcca19db2f6c4924f240"
+     },
+     {
+      "path": "controls/missing-file-accepted.restored.log",
+      "sha256": "8abea9f57e7753897411ef1d6555513a4958e525144640658367910f17b087ec"
+     },
+     {
+      "path": "controls/near-name-accepted.changed.log",
+      "sha256": "9109e58c678c6cc6e0aee68c58cde70d785ed6be2dd59120a6cce07992f3982b"
+     },
+     {
+      "path": "controls/near-name-accepted.restored.log",
+      "sha256": "856165a2e11d4fc97007e92faea732826682b0332d40a32fd9d6b15b6a1200f2"
+     },
+     {
+      "path": "controls/retired-name-still-counts.changed.log",
+      "sha256": "518ba4cdb098a0a492e89e01a20dc02957f2dd96912dca400f97cbe67fa8762a"
+     },
+     {
+      "path": "controls/retired-name-still-counts.restored.log",
+      "sha256": "4cd2547c36d826b1cf6780d6aa5f702371e15710ebeb21a66313bd3ca7dfa2dd"
+     },
+     {
+      "path": "controls/shared-cases-not-asked.changed.log",
+      "sha256": "4a9f7fba3897cec3989364bf5c1b9f595f2c4ecc8b2d82191f3f957c206d63b4"
+     },
+     {
+      "path": "controls/shared-cases-not-asked.restored.log",
+      "sha256": "3bfa1c87afa7ad6b03e6a8daa9c8ff9d87d3cd1fe00b9aeb0df32851dc07302c"
+     },
+     {
+      "path": "controls/unusable-factor-accepted.changed.log",
+      "sha256": "ee613bd27770a2a619a76f6f02786de28510734787ac7f6e3c1cb40433b6d792"
+     },
+     {
+      "path": "controls/unusable-factor-accepted.restored.log",
+      "sha256": "3d1c6d4f58e5ce2f288e20494ac917f2ebbcae02277f5a239f5e9fdcd90cf662"
+     },
+     {
+      "path": "controls/wrong-factor-coerced.changed.log",
+      "sha256": "3c6a04c148910162127efb6ff7432a781ba3dcbc285660c0cd538b926471c12c"
+     },
+     {
+      "path": "controls/wrong-factor-coerced.restored.log",
+      "sha256": "316578d641aa18fb6aab6615a96f5cae0eb207d777a4635ac606c94053bf5e40"
+     }
+    ]
+   }
+  },
+  "WM2-PROJ-05/trial-bundle": {
+   "revision": "d5fca283ee8491185c3fcf3d6746024b1d5caf17",
+   "fingerprint": "24b7887bbcd4edee621ea1806c6da763986e229e66ddc58f34c2976a480d2cd2",
+   "outcome": "TESTED",
+   "detail": "Exit 0. It checks every file and shared case and gives each exported name an answer.",
+   "execution": {
+    "tool": "python -m scada_harmonizer.world_bundle",
+    "version": "pytest 9.1.1",
+    "runtime": "CPython 3.13.18",
+    "configuration": "uv run --quiet --locked --no-env-file python -m scada_harmonizer.world_bundle <bundle> --sha256 <digest of its manifest> --check-only",
+    "command": "uv run --quiet --locked --no-env-file python -m scada_harmonizer.world_bundle <bundle> --sha256 7faf62388fc2a4e86cad9bd36b3283bddc500153e35956b438048655b8ccf698 --check-only",
+    "fresh": true,
+    "artifacts": [
+     {
+      "path": "logs/trial-bundle.log",
+      "sha256": "a96f5c2179ba2e93d31c5d0fe36739d155d3ac1a4d140b96fd79d1ad2a9a8bd8"
+     }
+    ]
+   }
+  }
+ }
+}

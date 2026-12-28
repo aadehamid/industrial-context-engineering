@@ -181,3 +181,6 @@ design/SAMPLE_*
 data/**
 !data/**/
 !data/**/README.md
+
+# The logs of the verification evidence belong to the record.
+!verification/evidence/**/*.log

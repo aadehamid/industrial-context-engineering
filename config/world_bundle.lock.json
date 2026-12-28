@@ -1,0 +1,7 @@
+{
+ "schema_version": "world-bundle-lock/1",
+ "bundle_version": null,
+ "expected_manifest_sha256": null,
+ "consumer_sha256": "88990244a5b2c39d52fbd6496fc64c213fbe23bd48b837074893d0be13c2b26b",
+ "note": "The publisher has not released a bundle yet"
+}

@@ -147,3 +147,9 @@ verifying all 22 Refinery A frozen OT tags across 7 native units and live
 Mosquitto Sparkplug B / retained ISA-95 UNS publication. See the 2026-12-02
 alignment in
 [LSC-REF-001](LSC-REF-001_Technology_Roles_and_Reuse_Assessment.md#2026-12-02-ppc-canonical-world-model-and-ice-contracts-v120-alignment).
+
+On 2026-12-26, issue #81 added a reader for the OT slice of a bundle of PPC's
+World Model v2 in `src/scada_harmonizer/world_bundle/`. PPC decided that format in
+its `ADR-0097`. It is not the format of the `WorldExportBundle` v1/v2 artifacts
+named above. PPC had released no such bundle by 2026-12-28, so the lockfile pins
+none. Nothing else in this repository uses the reader yet.

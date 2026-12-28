@@ -1,0 +1,6 @@
+control: changed-byte-accepted
+stage: restored
+test: test_a_changed_bundle_is_refused[flip_a_byte]
+exit: 0
+.                                                                        [100%]
+1 passed in 0.03s

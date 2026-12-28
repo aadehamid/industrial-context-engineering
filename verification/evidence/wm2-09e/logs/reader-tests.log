@@ -1,0 +1,75 @@
+check: WM2-PROJ-05/reader-tests
+revision: d5fca283ee8491185c3fcf3d6746024b1d5caf17
+command: uv run --quiet --locked --no-env-file pytest -v -p no:cacheprovider tests/test_world_bundle.py tests/test_world_bundle_controls.py
+exit code: 0
+--- stdout ---
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.1.1, pluggy-1.6.0 -- <repo>/.venv/bin/python
+rootdir: <repo>
+configfile: pyproject.toml
+collecting ... collected 59 items
+
+tests/test_world_bundle.py::test_each_way_to_name_a_tag_gives_one_meaning_or_none PASSED [  1%]
+tests/test_world_bundle.py::test_a_name_has_no_meaning_outside_its_dates[2025-12-31T00:00:00.000000Z] PASSED [  3%]
+tests/test_world_bundle.py::test_a_name_has_no_meaning_outside_its_dates[2026-03-01T06:00:00.000000Z] PASSED [  5%]
+tests/test_world_bundle.py::test_a_name_has_no_meaning_outside_its_dates[2026-06-01T06:00:00.000000Z] PASSED [  6%]
+tests/test_world_bundle.py::test_a_name_has_no_meaning_outside_its_dates[2026-02-01] PASSED [  8%]
+tests/test_world_bundle.py::test_a_name_has_no_meaning_outside_its_dates[None] PASSED [ 10%]
+tests/test_world_bundle.py::test_a_number_in_the_wrong_unit_has_no_value[ppmw-MASS_FRACTION-0.0001] PASSED [ 11%]
+tests/test_world_bundle.py::test_a_number_in_the_wrong_unit_has_no_value[P1-MASS_FRACTION-1.0] PASSED [ 13%]
+tests/test_world_bundle.py::test_a_number_in_the_wrong_unit_has_no_value[P1-MASS_FRACTION-9999.999] PASSED [ 15%]
+tests/test_world_bundle.py::test_a_number_in_the_wrong_unit_has_no_value[P1-MASS_FRACTION-True] PASSED [ 16%]
+tests/test_world_bundle.py::test_a_number_in_the_wrong_unit_has_no_value[ppmw-VOLUME_FRACTION-1.0] PASSED [ 18%]
+tests/test_world_bundle.py::test_a_number_in_the_wrong_unit_has_no_value[vol_pct-MASS_FRACTION-1.0] PASSED [ 20%]
+tests/test_world_bundle.py::test_a_value_that_is_no_number_is_held[nan] PASSED [ 22%]
+tests/test_world_bundle.py::test_a_value_that_is_no_number_is_held[inf] PASSED [ 23%]
+tests/test_world_bundle.py::test_a_value_that_is_no_number_is_held[True] PASSED [ 25%]
+tests/test_world_bundle.py::test_a_value_that_is_no_number_is_held[8] PASSED [ 27%]
+tests/test_world_bundle.py::test_a_value_that_overflows_in_the_kept_unit_is_held PASSED [ 28%]
+tests/test_world_bundle.py::test_a_row_counts_from_the_moment_it_was_ingested PASSED [ 30%]
+tests/test_world_bundle.py::test_this_adapter_answers_every_shared_case PASSED [ 32%]
+tests/test_world_bundle.py::test_a_changed_bundle_is_refused[flip_a_byte] PASSED [ 33%]
+tests/test_world_bundle.py::test_a_changed_bundle_is_refused[drop_a_file] PASSED [ 35%]
+tests/test_world_bundle.py::test_a_changed_bundle_is_refused[add_a_file] PASSED [ 37%]
+tests/test_world_bundle.py::test_a_changed_bundle_is_refused[change_the_manifest] PASSED [ 38%]
+tests/test_world_bundle.py::test_a_forbidden_word_is_refused PASSED      [ 40%]
+tests/test_world_bundle.py::test_the_months_that_are_kept_back_are_refused PASSED [ 42%]
+tests/test_world_bundle.py::test_a_bundle_without_the_units_is_refused PASSED [ 44%]
+tests/test_world_bundle.py::test_a_bundle_whose_cases_this_adapter_fails_is_refused PASSED [ 45%]
+tests/test_world_bundle.py::test_two_answers_for_one_unit_are_refused[unit_contracts] PASSED [ 47%]
+tests/test_world_bundle.py::test_two_answers_for_one_unit_are_refused[unit_conversions] PASSED [ 49%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_contracts-change0-lacks one of] PASSED [ 50%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_contracts-change1-lacks one of] PASSED [ 52%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_conversions-change2-lacks one of] PASSED [ 54%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_conversions-change3-positive number] PASSED [ 55%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_conversions-change4-positive number] PASSED [ 57%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[unit_conversions-change5-positive number] PASSED [ 59%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[point_worklist-change6-positive number] PASSED [ 61%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[point_worklist-change7-lacks one of] PASSED [ 62%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[point_worklist-change8-clocks out of order] PASSED [ 64%]
+tests/test_world_bundle.py::test_a_row_that_cannot_be_used_is_refused[point_worklist-change9-clocks out of order] PASSED [ 66%]
+tests/test_world_bundle.py::test_a_table_that_is_no_list_of_rows_is_refused[wrong0] PASSED [ 67%]
+tests/test_world_bundle.py::test_a_table_that_is_no_list_of_rows_is_refused[rows] PASSED [ 69%]
+tests/test_world_bundle.py::test_a_table_that_is_no_list_of_rows_is_refused[wrong2] PASSED [ 71%]
+tests/test_world_bundle.py::test_a_table_that_is_no_list_of_rows_is_refused[None] PASSED [ 72%]
+tests/test_world_bundle.py::test_nothing_opens_before_a_digest_is_pinned PASSED [ 74%]
+tests/test_world_bundle.py::test_an_edited_copy_of_the_reader_is_refused PASSED [ 76%]
+tests/test_world_bundle.py::test_the_command_counts_what_became_of_the_names PASSED [ 77%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[colliding-name-merged] PASSED [ 79%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[retired-name-still-counts] PASSED [ 81%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[near-name-accepted] PASSED [ 83%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[wrong-factor-coerced] PASSED [ 84%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[changed-byte-accepted] PASSED [ 86%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[missing-file-accepted] PASSED [ 88%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[added-file-accepted] PASSED [ 89%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[forbidden-word-accepted] PASSED [ 91%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[kept-back-months-opened] PASSED [ 93%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[shared-cases-not-asked] PASSED [ 94%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[delivered-row-visible-too-early] PASSED [ 96%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[unusable-factor-accepted] PASSED [ 98%]
+tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[late-row-with-wrong-clocks] PASSED [100%]
+
+============================== 59 passed in 4.97s ==============================
+
+--- stderr ---
+

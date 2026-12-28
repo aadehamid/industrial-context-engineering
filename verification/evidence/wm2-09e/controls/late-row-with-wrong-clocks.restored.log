@@ -1,0 +1,6 @@
+control: late-row-with-wrong-clocks
+stage: restored
+test: test_a_row_that_cannot_be_used_is_refused
+exit: 0
+..........                                                               [100%]
+10 passed in 0.08s
