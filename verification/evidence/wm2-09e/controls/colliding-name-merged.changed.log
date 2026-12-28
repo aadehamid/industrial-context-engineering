@@ -16,4 +16,4 @@ E         Use -v to get more diff
 tests/test_world_bundle.py:266: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_world_bundle.py::test_this_adapter_answers_every_shared_case
-1 failed in 0.05s
+1 failed in 0.04s

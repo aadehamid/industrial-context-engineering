@@ -6,7 +6,7 @@ exit: 1
 =================================== FAILURES ===================================
 _ test_a_row_that_cannot_be_used_is_refused[unit_conversions-change3-positive number] _
 
-tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1369/test_a_row_that_cannot_be_used3')
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1466/test_a_row_that_cannot_be_used3')
 table = 'unit_conversions', change = {'scale_factor': 0}
 words = 'positive number'
 
@@ -35,7 +35,7 @@ words = 'positive number'
 tests/test_world_bundle.py:368: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1369/test_a_row_that_cannot_be_used3')
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1466/test_a_row_that_cannot_be_used3')
 files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
 words = 'positive number', header = {}
 
@@ -48,7 +48,7 @@ E       Failed: DID NOT RAISE BundleRefused
 tests/test_world_bundle.py:297: Failed
 _ test_a_row_that_cannot_be_used_is_refused[unit_conversions-change4-positive number] _
 
-tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1369/test_a_row_that_cannot_be_used4')
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1466/test_a_row_that_cannot_be_used4')
 table = 'unit_conversions', change = {'scale_factor': -1.0}
 words = 'positive number'
 
@@ -77,7 +77,7 @@ words = 'positive number'
 tests/test_world_bundle.py:368: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1369/test_a_row_that_cannot_be_used4')
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1466/test_a_row_that_cannot_be_used4')
 files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
 words = 'positive number', header = {}
 

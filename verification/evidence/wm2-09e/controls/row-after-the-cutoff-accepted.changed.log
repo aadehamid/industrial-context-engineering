@@ -6,8 +6,8 @@ F                                                                        [100%]
 =================================== FAILURES ===================================
 _____________ test_nothing_after_the_cutoff_of_the_bundle_is_shown _____________
 
-tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1365/test_nothing_after_the_cutoff_0')
-world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x10a0f94f0>
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1462/test_nothing_after_the_cutoff_0')
+world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x1081f54f0>
 
     def test_nothing_after_the_cutoff_of_the_bundle_is_shown(tmp_path: Path, world: OtWorld) -> None:
         assert world.cutoff_utc == CUTOFF
@@ -18,7 +18,7 @@ world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x10a0f94
 tests/test_world_bundle.py:226: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1365/test_nothing_after_the_cutoff_0')
+folder = PosixPath('<tmp>/pytest-of-<user>/pytest-1462/test_nothing_after_the_cutoff_0')
 files = {'crosswalks/release_assertions.json': [{'source_system': 'historian', 'source_namespace': 'short-name', 'native_id': ...ntity_basis': 'MASS_FRACTION'}, {'canonical_ref': 'example:tag/TI-3', 'unit': 'degC', 'quantity_basis': 'STATE'}], ...}
 words = 'after the cutoff'
 header = {'observable_cutoff': '2026-06-01T06:01:59.999999Z'}

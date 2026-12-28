@@ -1,5 +1,5 @@
 check: WM2-PROJ-05/trial-bundle
-revision: 948ca7a8eefff130bf8c7f63a70db14a2c90e3b9
+revision: d34458cb8cd9f0e4f606fb89e886a291f1d3aecc
 command: uv run --quiet --locked --no-env-file python -m scada_harmonizer.world_bundle <bundle> --sha256 7faf62388fc2a4e86cad9bd36b3283bddc500153e35956b438048655b8ccf698 --check-only
 exit code: 0
 --- stdout ---

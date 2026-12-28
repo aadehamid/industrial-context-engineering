@@ -1,5 +1,5 @@
 check: WM2-PROJ-05/reader-tests
-revision: 948ca7a8eefff130bf8c7f63a70db14a2c90e3b9
+revision: d34458cb8cd9f0e4f606fb89e886a291f1d3aecc
 command: uv run --quiet --locked --no-env-file pytest -v -p no:cacheprovider tests/test_world_bundle.py tests/test_world_bundle_controls.py
 exit code: 0
 --- stdout ---
@@ -83,7 +83,7 @@ tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_co
 tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[unusable-factor-accepted] PASSED [ 98%]
 tests/test_world_bundle_controls.py::test_the_change_is_noticed_and_the_sound_copy_passes[late-row-with-wrong-clocks] PASSED [100%]
 
-============================== 73 passed in 8.02s ==============================
+============================== 73 passed in 6.61s ==============================
 
 --- stderr ---
 
