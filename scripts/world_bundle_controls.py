@@ -113,8 +113,8 @@ CONTROLS = (
     Control(
         "file-of-the-kept-back-months-opened",
         READER,
-        "        if _of_the_holdout(path) and evaluation is not True:\n",
-        "        if False:\n",
+        'raise BundleRefused(f"{path} holds {found}")\n        if _of_the_holdout(path) and evaluation is not True:',
+        'raise BundleRefused(f"{path} holds {found}")\n        if False:',
         "test_a_file_of_the_kept_back_months_is_refused",
         "DID NOT RAISE",
     ),
