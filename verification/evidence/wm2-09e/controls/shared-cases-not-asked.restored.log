@@ -1,0 +1,6 @@
+control: shared-cases-not-asked
+stage: restored
+test: test_a_bundle_whose_cases_this_adapter_fails_is_refused
+exit: 0
+.                                                                        [100%]
+1 passed in 0.04s

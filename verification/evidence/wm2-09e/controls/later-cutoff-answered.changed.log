@@ -1,0 +1,21 @@
+control: later-cutoff-answered
+stage: changed
+test: test_nothing_after_the_cutoff_of_the_bundle_is_shown
+exit: 1
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_nothing_after_the_cutoff_of_the_bundle_is_shown _____________
+
+tmp_path = PosixPath('<tmp>/pytest-of-<user>/pytest-1464/test_nothing_after_the_cutoff_0')
+world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x106c954f0>
+
+    def test_nothing_after_the_cutoff_of_the_bundle_is_shown(tmp_path: Path, world: OtWorld) -> None:
+        assert world.cutoff_utc == CUTOFF
+>       with pytest.raises(ValueError, match="covers nothing after"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ValueError
+
+tests/test_world_bundle.py:224: Failed
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_nothing_after_the_cutoff_of_the_bundle_is_shown
+1 failed in 0.05s

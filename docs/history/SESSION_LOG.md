@@ -1094,3 +1094,24 @@ Phase 3a OT historian + ISA-18.2 alerting runtime (`src/scada_harmonizer/runtime
 - Verified the live `ot-core` Docker Compose stack (`mosquitto`, `timescaledb`,
   `grafana`) locally with real `psql` `ON CONFLICT DO NOTHING`, continuous
   aggregate refresh, `gapfilled_series`, and Grafana HTTP health/API checks.
+
+---
+
+## 2026-12-26 — Reader for the OT slice of a pinned world bundle
+
+Issue #81 (PPC ticket `WM2-09e`). `src/scada_harmonizer/world_bundle/` checks a
+bundle against a digest from `config/world_bundle.lock.json` and resolves each
+native tag name to one point in one unit, or to nothing. `consumer.py` is a
+verbatim copy of PPC's reader file, so `ruff` and `ty` leave it out and the
+lockfile holds its digest.
+
+- The tests make up a bundle with eight names that cover the six ways to name a
+  tag. The 95 shared cases are PPC's own file.
+- The reader also opened an unreleased trial bundle on the author's computer. The
+  first trial showed that the bundle did not say in which unit a point is kept,
+  so PPC added `unit_contracts.json` to the slice.
+- No bundle is pinned, because PPC has not released one. Nothing else in this
+  repository uses the reader yet.
+- The independent review found that the reader ignored the cutoff of the bundle.
+  It now refuses a row that arrived after the cutoff and a question about a later
+  instant.

@@ -1,0 +1,6 @@
+control: colliding-name-merged
+stage: restored
+test: test_this_adapter_answers_every_shared_case
+exit: 0
+.                                                                        [100%]
+1 passed in 0.03s

@@ -32,6 +32,8 @@ dev = [
 [tool.ruff]
 # Match the ~100-column style already used across the design docs.
 line-length = 100
+# A verbatim copy from the publisher of the world bundle. Its digest is in config/world_bundle.lock.json.
+extend-exclude = ["src/scada_harmonizer/world_bundle/consumer.py"]
 
 [tool.ruff.lint]
 # Modest, high-signal rule set for a teaching codebase:

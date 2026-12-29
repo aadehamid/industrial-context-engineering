@@ -1,0 +1,122 @@
+{
+ "format": "verification-plan/1",
+ "properties": {
+  "WM2-PROJ-05": {
+   "requirement": "The harmonizer reads the OT names and tags of a PPC world bundle. It opens a bundle only when the manifest has the pinned digest and every listed file is there with its exact bytes and no other file is. It refuses a forbidden word and data of the r25_holdout split without the evaluation flag. It gives PPC's expected answer to every shared case. It resolves a native name only from an accepted assertion that is in force, and gives UNRESOLVED otherwise.",
+   "criticality": "critical",
+   "checks": {
+    "reader-tests": {
+     "method": "test",
+     "required": true,
+     "tool": "pytest",
+     "version": "pytest 9.1.1",
+     "runtime": "CPython 3.13.18",
+     "configuration": "uv run --quiet --locked --no-env-file pytest -v -p no:cacheprovider tests/test_world_bundle.py tests/test_world_bundle_controls.py",
+     "scope": "26 test functions on bundles that the tests write themselves, with each kind of damage, and all 95 shared cases against PPC's expected answers.",
+     "assumptions": [
+      "The bundles in the tests are made up and small.",
+      "PPC's coding agent wrote the expected answers of the shared cases. No person has checked them yet."
+     ],
+     "control_required": true,
+     "inputs": {
+      "implementation": [
+       "src/scada_harmonizer/__init__.py",
+       "src/scada_harmonizer/world_bundle/__init__.py",
+       "src/scada_harmonizer/world_bundle/__main__.py",
+       "src/scada_harmonizer/world_bundle/consumer.py",
+       "src/scada_harmonizer/world_bundle/ot_projection.py"
+      ],
+      "harness": [
+       "tests/__init__.py",
+       "tests/test_world_bundle.py",
+       "tests/test_world_bundle_controls.py",
+       "scripts/world_bundle_controls.py"
+      ],
+      "requirements": [
+       "src/scada_harmonizer/world_bundle/README.md"
+      ],
+      "configuration": [
+       "config/world_bundle.lock.json",
+       "pyproject.toml",
+       "tests/fixtures/world_bundle/parity_vectors.json",
+       "uv.lock"
+      ]
+     }
+    },
+    "negative-controls": {
+     "method": "behavior",
+     "required": true,
+     "tool": "scripts/world_bundle_controls.py",
+     "version": "the committed revision of the script, with pytest 9.1.1",
+     "runtime": "CPython 3.13.18",
+     "configuration": "uv run --quiet --locked --no-env-file python scripts/world_bundle_controls.py --logs <folder>",
+     "scope": "16 single changes, one at a time, in a copy of the files. The named test must fail by assertion with the expected words, and must pass again after the change is undone.",
+     "assumptions": [
+      "Each control is one change. Combinations are not tried.",
+      "A control shows that its test notices that change. It does not show that the test notices every fault."
+     ],
+     "control_required": false,
+     "inputs": {
+      "implementation": [
+       "src/scada_harmonizer/__init__.py",
+       "src/scada_harmonizer/world_bundle/__init__.py",
+       "src/scada_harmonizer/world_bundle/__main__.py",
+       "src/scada_harmonizer/world_bundle/consumer.py",
+       "src/scada_harmonizer/world_bundle/ot_projection.py"
+      ],
+      "harness": [
+       "tests/__init__.py",
+       "tests/test_world_bundle.py",
+       "tests/test_world_bundle_controls.py",
+       "scripts/world_bundle_controls.py"
+      ],
+      "requirements": [
+       "src/scada_harmonizer/world_bundle/README.md"
+      ],
+      "configuration": [
+       "config/world_bundle.lock.json",
+       "pyproject.toml",
+       "tests/fixtures/world_bundle/parity_vectors.json",
+       "uv.lock"
+      ]
+     }
+    },
+    "trial-bundle": {
+     "method": "test",
+     "required": true,
+     "tool": "python -m scada_harmonizer.world_bundle",
+     "version": "standard library only",
+     "runtime": "CPython 3.13.18",
+     "configuration": "uv run --quiet --locked --no-env-file python -m scada_harmonizer.world_bundle <bundle> --sha256 <digest of its manifest> --check-only",
+     "scope": "One bundle that PPC built from its generated development and validation data. With --check-only the command prints that it accepted the bundle and nothing of what the bundle holds. It checks every file and shared case and gives each exported name an answer.",
+     "assumptions": [
+      "The bundle was built for this trial and lies on the author's machine. PPC has not released it, so nobody else can repeat this run.",
+      "The lockfile pins no bundle. A released bundle needs a run of its own."
+     ],
+     "control_required": false,
+     "inputs": {
+      "implementation": [
+       "src/scada_harmonizer/__init__.py",
+       "src/scada_harmonizer/world_bundle/__init__.py",
+       "src/scada_harmonizer/world_bundle/__main__.py",
+       "src/scada_harmonizer/world_bundle/consumer.py",
+       "src/scada_harmonizer/world_bundle/ot_projection.py"
+      ],
+      "harness": [
+       "src/scada_harmonizer/world_bundle/__main__.py"
+      ],
+      "requirements": [
+       "src/scada_harmonizer/world_bundle/README.md"
+      ],
+      "configuration": [
+       "config/world_bundle.lock.json",
+       "pyproject.toml",
+       "tests/fixtures/world_bundle/parity_vectors.json",
+       "uv.lock"
+      ]
+     }
+    }
+   }
+  }
+ }
+}

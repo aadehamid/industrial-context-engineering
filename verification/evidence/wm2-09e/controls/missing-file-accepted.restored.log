@@ -1,0 +1,6 @@
+control: missing-file-accepted
+stage: restored
+test: test_a_changed_bundle_is_refused[drop_a_file]
+exit: 0
+.                                                                        [100%]
+1 passed in 0.04s

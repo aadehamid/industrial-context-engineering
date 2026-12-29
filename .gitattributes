@@ -1,0 +1,2 @@
+src/scada_harmonizer/world_bundle/consumer.py -text
+tests/fixtures/world_bundle/parity_vectors.json -text

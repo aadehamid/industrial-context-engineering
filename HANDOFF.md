@@ -1,7 +1,7 @@
 # Project Handoff
 
 **Purpose:** let any agent (or human) pick up this project without re-deriving context.
-**Last updated:** 2026-12-03 UTC (Generalized ICE contract package `ice-contracts-v1.2.0`, Phase 2 N22 Mosquitto Docker Compose + rule-level ACL formal verifier, and Phase 3a OT TimescaleDB historian schema, `TimescaleDbHistorianSink`, Grafana provisioning, and in-process MQTT historian/ISA-18.2 alerting runtime ready: `docker/docker-compose.yml` `--profile ot-core` (`mosquitto` N22 auth/ACLs, `timescaledb` `ts_historian` hypertables + `1m` continuous aggregate + boundary-aware `gapfilled_series`, `grafana` provisioned datasource/4-panel dashboard including EEMUA-191 10-minute rate KPI), and `src/scada_harmonizer/runtime/` (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`, `n22_acl.py`, `historian.py`) with `202` passing tests. Containerized historian consumer daemon deployment, 24 h store-and-forward drill, and Phase 4a central EMQX site-forwarder remain next. Run `scripts/facts.py main` for the tip.)
+**Last updated:** 2026-12-28 UTC (reader for the OT slice of a PPC World Model v2 bundle, issue #81; see section 2). Before that, 2026-12-03 UTC (Generalized ICE contract package `ice-contracts-v1.2.0`, Phase 2 N22 Mosquitto Docker Compose + rule-level ACL formal verifier, and Phase 3a OT TimescaleDB historian schema, `TimescaleDbHistorianSink`, Grafana provisioning, and in-process MQTT historian/ISA-18.2 alerting runtime ready: `docker/docker-compose.yml` `--profile ot-core` (`mosquitto` N22 auth/ACLs, `timescaledb` `ts_historian` hypertables + `1m` continuous aggregate + boundary-aware `gapfilled_series`, `grafana` provisioned datasource/4-panel dashboard including EEMUA-191 10-minute rate KPI), and `src/scada_harmonizer/runtime/` (`mapper.py`, `sparkplug_publisher.py`, `mqtt_broker.py`, `n22_acl.py`, `historian.py`) with `202` passing tests. Containerized historian consumer daemon deployment, 24 h store-and-forward drill, and Phase 4a central EMQX site-forwarder remain next. Run `scripts/facts.py main` for the tip.)
 
 Read section 2 for current status and section 3 for the next build slice.
 The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
@@ -13,7 +13,15 @@ The [master index](docs/LSC-000_Master_Index.md) maps each subject to its owner.
 [The project charter](docs/LSC-001_Problem_Statement_and_Project_Charter.md)
 defines the project. This file owns continuity and current status.
 
-## 2. Current status (2026-12-03)
+## 2. Current status (2026-12-28)
+
+World bundle reader (2026-12-26, issue #81): `src/scada_harmonizer/world_bundle/`
+reads the OT slice of a pinned bundle of PPC's World Model v2 and gives each
+native tag name one meaning and one unit, or none. That bundle has another format
+than the `WorldExportBundle` v1/v2 artifacts named below, and PPC has not
+released one. `config/world_bundle.lock.json` therefore pins none, and the reader
+opens nothing without a digest. Nothing else in this repository uses the reader yet. The next step is to pin the first released bundle with the steps in the
+[package README](src/scada_harmonizer/world_bundle/README.md).
 
 Ecosystem alignment (2026-12-02): `README.md`, `LSC-REF-001`, `LSC-003`, and
 `LSC-REG-002` now align around the unified five-repository model (`EPM -> PPC ->
@@ -126,7 +134,7 @@ still the walkthrough + lock target for Diagrams 2 & 3. Those diagrams stay just
 | Runtime | Python 3.13 + **polars + pydantic** (`uv`; no pandas) |
 | Warehouse | Historical R2 `lagos-chem-l0` bucket (18 objects, `2,744,948,808` bytes) was inventoried and retired on 2026-11-27 under PPC `ADR-0057`; observable PPC Refinery A exports live in `pearland-petroleum-corp` |
 | R2 object I/O | Historical R2 `lagos-chem-l0` retired (`ADR-0057`). No package R2 reader yet; future observable OT reads target consumer observable buckets (for PPC, `pearland-petroleum-corp`), never hidden-truth buckets |
-| Tests | **202 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT tests use loopback `127.0.0.1` Mosquitto), no full warehouse |
+| Tests | **275 tests** — from `scripts/facts.py tests`, never counted by hand. No external network (live MQTT tests use loopback `127.0.0.1` Mosquitto), no full warehouse |
 | Phase 1 code | `datagen/{generation,ingestion,augmentation,replay}` + `records.py` / `pipeline.py` (pre-PPC synthetic data superseded as enterprise truth per 2026-11-30 owner ruling; kept as unit-test code) |
 | Reusable contracts (`ice-contracts-v1.2.0`) & Phase 2–3a runtime | `config/mappings/{mapping-table.schema.json,sparkplug-uns-contract.schema.json,units.yaml,ice-contract-manifest.json}`, `datagen/plc_mapping/models.py`, `datagen/sparkplug/contracts.py`, `runtime/{mapper.py,sparkplug_publisher.py,mqtt_broker.py,n22_acl.py,historian.py}`, `docker/{docker-compose.yml,mosquitto/,timescaledb/,grafana/}` |
 | 1 s class | `generate_machine_stream` — P-101 / K-201; `friendly_name` = `{machine_id}/{pv}` |

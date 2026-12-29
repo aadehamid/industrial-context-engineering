@@ -1,0 +1,33 @@
+control: wrong-factor-coerced
+stage: changed
+test: test_each_way_to_name_a_tag_gives_one_meaning_or_none
+exit: 1
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_each_way_to_name_a_tag_gives_one_meaning_or_none _____________
+
+world = <scada_harmonizer.world_bundle.ot_projection.OtWorld object at 0x10af614f0>
+
+    def test_each_way_to_name_a_tag_gives_one_meaning_or_none(world: OtWorld) -> None:
+        found = {row["native_id"]: world.harmonize_name(row, 2.0) for row in world.worklist}
+>       assert {key: (one.status, one.value, one.unit) for key, one in found.items()} == {
+            "PNT-1": (RESOLVED, 2.0, "t/day"),
+            "PNT-2": (RESOLVED, 48.0, "t/day"),
+            "PNT-3": (RESOLVED, 20_000.0, "ppmw"),
+            "PNT-4": (HOLD, None, None),  # Percent with the factor of ppmw: ten thousand times off.
+            "PNT-5": (UNRESOLVED, None, None),  # TI-101 stands for two points.
+            "PNT-6": (UNRESOLVED, None, None),  # Retired in March.
+            "PNT-7": (UNRESOLVED, None, None),  # Only close to AI_2.PV.
+            "PNT-8": (UNRESOLVED, None, None),  # Nobody mapped it.
+        }
+E       AssertionError: assert {'PNT-1': ('R... 'ppmw'), ...} == {'PNT-1': ('R...e, None), ...}
+E         
+E         Omitting 7 identical items, use -vv to show
+E         Differing items:
+E         {'PNT-4': ('RESOLVED', 20000.0, 'ppmw')} != {'PNT-4': ('HOLD', None, None)}
+E         Use -v to get more diff
+
+tests/test_world_bundle.py:164: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_world_bundle.py::test_each_way_to_name_a_tag_gives_one_meaning_or_none
+1 failed in 0.06s
